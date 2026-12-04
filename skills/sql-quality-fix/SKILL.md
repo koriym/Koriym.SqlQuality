@@ -76,6 +76,10 @@ trial index; if a run is interrupted, run that statement before anything else. R
 `cost_change_percent` and `issues.resolved` either way. Two suggestions for the same table: try the
 composite one first.
 
+An index suggestion without `suggestion.ddl` is for a TEXT or BLOB column, which needs a prefix length.
+Choose `N` from the data (for example the length at which `COUNT(DISTINCT LEFT(col, N))` stops growing),
+then pass the short form from the description, `--index="table(col(N))"`.
+
 ### 3. Verify
 
 ```bash

@@ -99,7 +99,7 @@ optimizer trace.
       "severity": "Critical",
       "confidence": 0.95,
       "evidence": {"table_name": "posts", "rows_examined_per_scan": 4952, "filtered": "33.33", "attached_condition": "(`test`.`posts`.`view_count` > 1000)"},
-      "suggestion": {"kind": "index", "description": "Add a composite index covering view_count", "ddl": "CREATE INDEX idx_posts_view_count ON posts (view_count)"}
+      "suggestion": {"kind": "index", "description": "Add an index on view_count", "ddl": "CREATE INDEX idx_posts_view_count ON posts (view_count)"}
     }
   ],
   "optimizer_impact": {"cost_without_optimizer": 503.45, "cost_reduction_percent": 0, "hidden_issues": []}
@@ -134,7 +134,9 @@ vendor/bin/sql-quality try-index --sql-file=sql/1_full_table_scan.sql --params=s
   --index="CREATE INDEX idx_posts_view_count ON posts (view_count)"
 ```
 
-`--index` takes a suggestion's `ddl` or the short `posts(view_count, created_at)`. The index is added
+`--index` takes a suggestion's `ddl` or the short `posts(view_count, created_at)`. A suggestion for a
+TEXT or BLOB column has no `ddl`; its description shows the short form with a prefix length,
+`posts(content(N))`, and you choose `N` from the data. The index is added
 `INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`, the statement is measured with `use_invisible_indexes=on` in
 this session only, and the index is dropped. The report says whether the plan `used` it and whether it
 was `effective` (used, and the cost fell by `--min-improvement`, default 5%). Exit 0 when effective, 1 when not.

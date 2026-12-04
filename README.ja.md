@@ -83,7 +83,7 @@ vendor/bin/sql-quality try-index --sql-file=sql/1_full_table_scan.sql --params=s
   --index="CREATE INDEX idx_posts_view_count ON posts (view_count)"
 ```
 
-`--index`には提案の`ddl`か、短い`posts(view_count, created_at)`を渡します。インデックスを`INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`で追加し、このセッションでだけ`use_invisible_indexes=on`にして計測し、削除します。実行計画がそれを使ったか（`used`）、効果があったか（`effective`：使われ、コストが`--min-improvement`以上、既定5%下がった）を返します。効果があれば0、なければ1で終わります。
+`--index`には提案の`ddl`か、短い`posts(view_count, created_at)`を渡します。TEXT/BLOB列への提案には`ddl`がなく、descriptionに接頭辞長を付けた短い形`posts(content(N))`が示されるので、`N`はデータから決めてください。インデックスを`INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`で追加し、このセッションでだけ`use_invisible_indexes=on`にして計測し、削除します。実行計画がそれを使ったか（`used`）、効果があったか（`effective`：使われ、コストが`--min-improvement`以上、既定5%下がった）を返します。効果があれば0、なければ1で終わります。
 
 `--keep`を付けると、効果のあったインデックスを残して可視にします。効果のないものはどちらにせよ削除します。インデックスの作成はテーブル全体を読み、ALTER権限が必要です。開発用のデータベースで実行してください。
 
