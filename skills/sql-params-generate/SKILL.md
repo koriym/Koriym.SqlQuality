@@ -22,6 +22,8 @@ $SQ analyze --sql-dir=<dir> [--params=<existing params file>]
 
 Every `skipped` entry `UnboundParameter: a, b` names the parameters a file still needs. Entries for
 `EmptyListParameter` need a non-empty list. Keep the parameters an existing file already has.
+When every file is skipped the command exits 2 with `No statement was analyzed` on stderr; the report
+is still printed, so read `skipped` from it.
 
 ### 2. Pick values from the data
 

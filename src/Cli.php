@@ -63,7 +63,7 @@ use const SIGTERM;
  * The sql-quality command line. stdout carries the JSON report and nothing else; diagnostics go to stderr.
  *
  * Exit codes: 0 the check passed, 1 the check failed (an issue reached --fail-on, a rewrite is not
- * equivalent, an index is not effective), 2 the command could not run.
+ * equivalent, an index is not effective), 2 the command could not run (analyze: no *.sql file, or none analyzed).
  *
  * @psalm-import-type AnalysisResult from Types
  * @psalm-import-type AnalysisRun from Types
@@ -118,7 +118,8 @@ Options:
 Exit codes:
   0  The check passed
   1  An issue reached --fail-on, a rewrite is not equivalent, or an index is not effective
-  2  The command could not run: usage, connection, parameters, or a statement MySQL rejects
+  2  The command could not run: usage, connection, parameters, a statement MySQL rejects, or analyze
+     found no *.sql file or analyzed none (every file skipped)
 
 USAGE;
 
@@ -220,6 +221,9 @@ USAGE;
         $baseline = $baselineFile === null ? null : Baseline::fromFile($baselineFile);
         $threshold = $this->threshold($options);
         $analyzer = new SqlFileAnalyzer($this->connect($options), new ExplainAnalyzer(), $sqlDir);
+        if ($analyzer->sqlFiles() === []) {
+            throw new UsageError("No *.sql file was found in {$sqlDir}");
+        }
 
         $run = $analyzer->analyzeDirectory($sqlParams);
         $diff = $baseline?->diff($run);
@@ -228,7 +232,12 @@ USAGE;
             $failed = $diff === null ? $threshold->isMetBy($run) : $threshold->isMetBySeverities(array_column($diff['new'], 'severity'));
         }
 
-        return $this->writeReport((new JsonReportGenerator())->generate($run, $diff), $failed ? 1 : 0);
+        $exitCode = $this->writeReport((new JsonReportGenerator())->generate($run, $diff), $failed ? 1 : 0);
+        if ($run['results'] === []) {
+            return $this->fail('No statement was analyzed: ' . count($run['skipped']) . ' file(s) skipped, see "skipped" in the report.');
+        }
+
+        return $exitCode;
     }
 
     /** @param array<string, string|false> $options */

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Koriym\SqlQuality;
 
 use function array_column;
+use function array_keys;
+use function array_map;
 use function array_merge;
 use function copy;
 use function dirname;
@@ -20,6 +22,7 @@ use function mkdir;
 use function proc_close;
 use function proc_open;
 use function rmdir;
+use function str_replace;
 use function stream_get_contents;
 use function sys_get_temp_dir;
 use function uniqid;
@@ -176,6 +179,77 @@ final class CliTest extends MySqlTestCase
         $this->assertSame(2, $exitCode);
         $this->assertSame('', $stdout);
         $this->assertStringContainsString('--sql-dir', $stderr);
+    }
+
+    public function testAnalyzeOfADirectoryWithoutSqlFilesExitsWithTwoAndNamesIt(): void
+    {
+        $this->connect();
+        mkdir($this->workDir . '/empty');
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/empty']);
+
+        $this->assertSame(2, $exitCode);
+        $this->assertSame('', $stdout);
+        $this->assertStringContainsString($this->workDir . '/empty', $stderr);
+        $this->assertStringContainsString('No *.sql file', $stderr);
+    }
+
+    public function testAnalyzeIgnoresSqlFilesInSubdirectories(): void
+    {
+        $this->connect();
+        mkdir($this->workDir . '/nested');
+        mkdir($this->workDir . '/nested/sub');
+        file_put_contents($this->workDir . '/nested/sub/2_plain.sql', 'SELECT id FROM users WHERE id = 1');
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/nested']);
+        unlink($this->workDir . '/nested/sub/2_plain.sql');
+        rmdir($this->workDir . '/nested/sub');
+
+        $this->assertSame(2, $exitCode);
+        $this->assertSame('', $stdout);
+        $this->assertStringContainsString('No *.sql file', $stderr);
+    }
+
+    /** @return array<string, list<list<string>>> */
+    public function everyFileSkippedProvider(): array
+    {
+        return [
+            'plain' => [[]],
+            'fail-on' => [['--fail-on=critical']],
+            'baseline' => [['--baseline=BASELINE']],
+        ];
+    }
+
+    /**
+     * @param list<string> $args
+     *
+     * @dataProvider everyFileSkippedProvider
+     */
+    public function testAnalyzeThatSkipsEveryFileExitsWithTwoAndStillPrintsTheReport(array $args): void
+    {
+        $this->connect();
+        file_put_contents($this->workDir . '/baseline.json', (string) json_encode(['summary' => [], 'queries' => [], 'skipped' => []]));
+        $args = array_map(fn (string $arg): string => str_replace('BASELINE', $this->workDir . '/baseline.json', $arg), $args);
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(array_merge(['analyze', '--sql-dir=' . $this->workDir . '/sql'], $args));
+
+        $report = json_decode($stdout, true);
+        $this->assertSame(2, $exitCode);
+        $this->assertSame(['1_full_table_scan.sql'], array_keys($report['skipped']));
+        $this->assertStringContainsString('Error: No statement was analyzed: 1 file(s) skipped', $stderr);
+    }
+
+    public function testAnalyzeThatSkipsSomeFilesKeepsTheExitCodeOfTheAnalyzedOnes(): void
+    {
+        $this->connect();
+        file_put_contents($this->workDir . '/sql/2_plain.sql', 'SELECT id FROM users WHERE id = 1');
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/sql', '--fail-on=critical']);
+
+        $report = json_decode($stdout, true);
+        $this->assertSame(0, $exitCode);
+        $this->assertSame(['1_full_table_scan.sql'], array_keys($report['skipped']));
+        $this->assertSame('', $stderr);
     }
 
     public function testUnknownFailOnLevelExitsWithTwo(): void

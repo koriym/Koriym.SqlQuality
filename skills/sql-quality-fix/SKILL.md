@@ -35,8 +35,9 @@ mkdir -p build/sql-quality
 $SQ analyze --sql-dir=<dir> --params=<params> > build/sql-quality/baseline.json
 ```
 
-Exit 2: stop and report stderr. Files in `skipped` with `UnboundParameter` need parameters first
-(`/sql-params-generate`).
+Exit 2: stop and report stderr; this includes a directory with no `*.sql` file and a run where every
+file was skipped (the report is still written). Files in `skipped` with `UnboundParameter` need
+parameters first (`/sql-params-generate`).
 
 ### 1. Rewrites
 

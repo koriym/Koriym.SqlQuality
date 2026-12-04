@@ -34,8 +34,11 @@ mkdir -p build/sql-quality
 $SQ analyze --sql-dir=<dir> [--params=<params file>] [--baseline=<baseline>] --fail-on=critical > build/sql-quality/report.json
 ```
 
-Keep the exit status: 0 nothing reached the level, 1 something did, 2 the run failed (stderr says why;
-stop there). stdout is the JSON report and nothing else; its shape is `schema/analyze-report.schema.json`.
+Keep the exit status: 0 nothing reached the level, 1 something did, 2 the run failed (stderr says why).
+Exit 2 includes a directory with no `*.sql` file, and a run where every file was skipped. Stop on exit 2;
+a run where every file was skipped still writes the report, so act on its `skipped` entries (next
+paragraph) first. stdout is the JSON report and nothing else; its shape is
+`schema/analyze-report.schema.json`.
 
 Every `*.sql` file of the directory is analyzed. A file the params file does not cover runs without
 parameters; if it has placeholders it lands in `skipped` as `UnboundParameter: name, ...`. Run

@@ -37,7 +37,7 @@ composer require --dev koriym/sql-quality
 vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --fail-on=critical
 ```
 
-ディレクトリ内の`*.sql`をすべて分析します。`--params`はファイル名からパラメータへの対応です（`.json`、または同じ配列を返すPHPファイル）。対応のないファイルはパラメータなしで実行し、`:name`のプレースホルダが埋まらないファイルは`skipped`に`UnboundParameter: name, ...`として載ります。
+ディレクトリ内の`*.sql`をすべて分析します。`--params`はファイル名からパラメータへの対応です（`.json`、または同じ配列を返すPHPファイル）。対応のないファイルはパラメータなしで実行し、`:name`のプレースホルダが埋まらないファイルは`skipped`に`UnboundParameter: name, ...`として載ります。ディレクトリに`*.sql`がないとき（標準出力は空）と、すべてのファイルが`skipped`になって1文も分析できなかったとき（レポートは出力します）は、終了コード2で終わります。
 
 ```json
 {
@@ -98,7 +98,7 @@ vendor/bin/sql-quality try-index --sql-file=sql/1_full_table_scan.sql --params=s
 |------|---------|
 | `0` | チェックに通った |
 | `1` | `--fail-on`に達したissueがある、書き換えが等価でない、またはインデックスに効果がない |
-| `2` | 実行できなかった：使い方、接続、パラメータ、MySQLが拒否した文。標準エラー出力に例外名が出る（例：`UnboundParameter: target_date`） |
+| `2` | 実行できなかった：使い方、接続、パラメータ、MySQLが拒否した文。`analyze`は`*.sql`が見つからないとき、または1文も分析できなかったときも2。標準エラー出力に例外名が出る（例：`UnboundParameter: target_date`） |
 
 ### JSON Schema
 
