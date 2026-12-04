@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Koriym\SqlQuality\Detector;
 
+use Koriym\SqlQuality\ExplainAnalyzeParser;
 use Koriym\SqlQuality\ExplainWalker;
 use Koriym\SqlQuality\QueryContext;
 use Koriym\SqlQuality\Types;
 use Override;
 
 use function array_column;
+use function array_filter;
 use function array_flip;
 use function array_intersect_key;
+use function array_key_first;
+use function count;
 use function implode;
 use function is_array;
 use function sprintf;
@@ -26,6 +30,13 @@ final class FullTableScanDetector implements DetectorInterface
 {
     /** Below this row count a full scan is cheap enough to report as Info rather than the default Critical */
     private const LOW_VOLUME_ROWS = 100;
+
+    private const LIMIT_NODE = 'Limit';
+
+    private const TABLE_SCAN_NODE = 'Table scan on ';
+
+    /** MySQL 26.10 appends the partitions read to the scan node of a partitioned table; 8.0 to 9.7 do not */
+    private const PARTITIONS_SUFFIX = ' over partitions (';
 
     /** The clustered index of an InnoDB table holds its rows, so walking it is a table scan */
     private const CLUSTERED_INDEX = 'PRIMARY';
@@ -57,9 +68,14 @@ final class FullTableScanDetector implements DetectorInterface
                 $evidence['optimizer_trace'] = $reason;
             }
 
+            $rowsRead = $this->rowsReadUnderLimit($context, $table);
+            if ($rowsRead !== null) {
+                $evidence['actual_rows'] = $rowsRead;
+            }
+
             $findings[] = new Finding(
                 evidence: $evidence,
-                severity: $this->isLowVolume($table) ? 'Info' : null,
+                severity: $rowsRead !== null || $this->isLowVolume($table) ? 'Info' : null,
                 suggestion: $this->suggest($context, $table, $reason),
             );
         }
@@ -78,6 +94,39 @@ final class FullTableScanDetector implements DetectorInterface
             && $table['access_type'] === 'index'
             && ($table['key'] ?? null) === self::CLUSTERED_INDEX
             && isset($table['attached_condition']);
+    }
+
+    /**
+     * Rows EXPLAIN ANALYZE read from a scan without a condition that sits directly under LIMIT: the data does not change
+     * where such a scan stops. Null for any other plan shape, or when the count is not below LOW_VOLUME_ROWS.
+     *
+     * @param ExplainTable $table
+     */
+    private function rowsReadUnderLimit(QueryContext $context, array $table): float|null
+    {
+        if ($context->explainAnalyze === null || isset($table['attached_condition'])) {
+            return null;
+        }
+
+        $nodes = (new ExplainAnalyzeParser())->parse($context->explainAnalyze);
+        $scan = self::TABLE_SCAN_NODE . $table['table_name'];
+        $scans = array_filter(
+            array_column($nodes, 'operation'),
+            static fn (string $operation): bool => $operation === $scan || str_starts_with($operation, $scan . self::PARTITIONS_SUFFIX),
+        );
+        if (count($scans) !== 1) {
+            return null;
+        }
+
+        // Nodes are listed parent first and a Limit has one child: the node after the leading Limits is the one they wrap.
+        $limits = 0;
+        while (isset($nodes[$limits]) && str_starts_with($nodes[$limits]['operation'], self::LIMIT_NODE)) {
+            $limits++;
+        }
+
+        $rowsRead = $limits > 0 && array_key_first($scans) === $limits ? $nodes[$limits]['actual_rows'] : null;
+
+        return $rowsRead !== null && $rowsRead < self::LOW_VOLUME_ROWS ? $rowsRead : null;
     }
 
     /** @param ExplainTable $table */

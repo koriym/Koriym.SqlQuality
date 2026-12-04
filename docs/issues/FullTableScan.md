@@ -42,6 +42,7 @@ recommended: true
    - `join_key_only`: 結合順の先頭テーブルで、使えるキーが結合キーだけ。スキャンは想定どおりなので提案なし
    - トレースが無い、または上記に当てはまらない場合はレビュー（`review`）を提案
 4. `UPDATE` / `DELETE` が書き込むテーブルは、`access_type` が `index`、`key` が `PRIMARY` で `attached_condition` を持つ場合も検出する（InnoDB ではクラスタ化インデックスの走査がテーブル全体の走査にあたる）。`evidence` に `access_type` と `key` を載せる。条件のない `UPDATE`（全行を書き換える文）と、主キーの `=` や `BETWEEN` で絞る文は対象外
+5. EXPLAIN ANALYZE の `Table scan` ノードが `LIMIT` の直下にあり、テーブルに `attached_condition` がなく、読んだ行数（actual rows）が100件未満なら重要度 `Info` とし、`evidence.actual_rows` に実測の行数を記録する。`OFFSET` で読み飛ばした行も行数に含む。この形のスキャンは、データの内容に関わらず `LIMIT` と `OFFSET` を足した行数で止まる。ソート・結合・条件が間に入ると、読む行数はデータ次第なので重要度は変えない。同じ名前の `Table scan` ノードが複数あるときも変えない
 
 ## パフォーマンスへの影響
 

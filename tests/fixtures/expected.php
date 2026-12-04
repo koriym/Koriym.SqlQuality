@@ -28,6 +28,8 @@ return [
     '32_materialized_derived.sql' => [],
     '33_update_full_scan.sql' => ['FullTableScan'],
     '34_update_primary_key_range.sql' => [],
+    '35_limit_stops_scan.sql' => ['FullTableScan'],
+    '36_sort_before_limit.sql' => ['FullTableScan', 'IneffectiveSort'],
     '3_function_on_indexed_column.sql' => ['FullTableScan', 'FunctionInvalidatesIndex'],
     '4_no_index_on_join.sql' => ['LowCardinalityIndex', 'TemporaryTableGrouping'],
     '5_multiple_wildcard_like.sql' => ['FullTableScan', 'IneffectiveLikePattern'],
