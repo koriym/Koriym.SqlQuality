@@ -140,6 +140,9 @@ TEXT or BLOB column has no `ddl`; its description shows the short form with a pr
 `INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`, the statement is measured with `use_invisible_indexes=on` in
 this session only, and the index is dropped. The report says whether the plan `used` it and whether it
 was `effective` (used, and the cost fell by `--min-improvement`, default 5%). Exit 0 when effective, 1 when not.
+MySQL reports no cost for a single-table `UPDATE` or `DELETE`, so `cost_change_percent` is 0 for one and
+`effective` does not tell whether the index helps: read `used` and `issues.resolved`, and weigh what the
+index costs on writes yourself.
 
 `--keep` keeps an effective index and makes it visible; an ineffective one is dropped either way.
 Building an index reads the whole table and needs the ALTER privilege: run it against a development
