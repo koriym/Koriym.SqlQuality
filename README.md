@@ -56,7 +56,7 @@ stdout), and when no statement was analyzed because every file was skipped (the 
 
 ```json
 {
-  "1_full_table_scan.sql": {"min_views": 1000},
+  "1_full_table_scan.sql": {"min_views": 9900},
   "15_listed_parameters.sql": {"names": ["Alice", "Bob"]}
 }
 ```
@@ -73,7 +73,7 @@ vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --baselin
 ### explain
 
 ```bash
-vendor/bin/sql-quality explain --sql-file=sql/1_full_table_scan.sql --params='{"min_views":1000}'
+vendor/bin/sql-quality explain --sql-file=sql/1_full_table_scan.sql --params='{"min_views":9900}'
 vendor/bin/sql-quality explain --sql="SELECT * FROM posts WHERE user_id = :id" --params='{"id":1}'
 echo "SELECT * FROM posts" | vendor/bin/sql-quality explain --sql-file=-
 ```
@@ -85,7 +85,7 @@ optimizer trace.
 ```json
 {
   "file": "1_full_table_scan.sql",
-  "sql": "SELECT * FROM posts WHERE view_count > 1000",
+  "sql": "SELECT * FROM posts WHERE view_count > 9900",
   "executed": true,
   "skipped_reason": null,
   "cost": 503.45,
@@ -98,7 +98,7 @@ optimizer trace.
       "documentation": "https://koriym.github.io/Koriym.SqlQuality/issues/FullTableScan",
       "severity": "Critical",
       "confidence": 0.95,
-      "evidence": {"table_name": "posts", "rows_examined_per_scan": 4952, "filtered": "33.33", "attached_condition": "(`test`.`posts`.`view_count` > 1000)"},
+      "evidence": {"table_name": "posts", "rows_examined_per_scan": 4952, "filtered": "33.33", "attached_condition": "(`test`.`posts`.`view_count` > 9900)"},
       "suggestion": {"kind": "index", "description": "Add an index on view_count", "ddl": "CREATE INDEX idx_posts_view_count ON posts (view_count)"}
     }
   ],
@@ -195,7 +195,7 @@ use Koriym\SqlQuality\JsonReportGenerator;
 use Koriym\SqlQuality\SqlFileAnalyzer;
 
 $analyzer = new SqlFileAnalyzer($pdo, sqlDir: __DIR__ . '/sql');
-$run = $analyzer->analyzeDirectory(['1_full_table_scan.sql' => ['min_views' => 1000]]);
+$run = $analyzer->analyzeDirectory(['1_full_table_scan.sql' => ['min_views' => 9900]]);
 $report = (new JsonReportGenerator())->generate($run);
 
 $result = $analyzer->analyzeSql('SELECT * FROM posts WHERE user_id = :id', ['id' => 1]);

@@ -41,7 +41,7 @@ vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --fail-on
 
 ```json
 {
-  "1_full_table_scan.sql": {"min_views": 1000},
+  "1_full_table_scan.sql": {"min_views": 9900},
   "15_listed_parameters.sql": {"names": ["Alice", "Bob"]}
 }
 ```
@@ -56,7 +56,7 @@ vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --baselin
 ### explain
 
 ```bash
-vendor/bin/sql-quality explain --sql-file=sql/1_full_table_scan.sql --params='{"min_views":1000}'
+vendor/bin/sql-quality explain --sql-file=sql/1_full_table_scan.sql --params='{"min_views":9900}'
 vendor/bin/sql-quality explain --sql="SELECT * FROM posts WHERE user_id = :id" --params='{"id":1}'
 echo "SELECT * FROM posts" | vendor/bin/sql-quality explain --sql-file=-
 ```
@@ -128,7 +128,7 @@ use Koriym\SqlQuality\JsonReportGenerator;
 use Koriym\SqlQuality\SqlFileAnalyzer;
 
 $analyzer = new SqlFileAnalyzer($pdo, sqlDir: __DIR__ . '/sql');
-$run = $analyzer->analyzeDirectory(['1_full_table_scan.sql' => ['min_views' => 1000]]);
+$run = $analyzer->analyzeDirectory(['1_full_table_scan.sql' => ['min_views' => 9900]]);
 $report = (new JsonReportGenerator())->generate($run);
 
 $result = $analyzer->analyzeSql('SELECT * FROM posts WHERE user_id = :id', ['id' => 1]);

@@ -58,7 +58,7 @@ JSON keyed by SQL file name; files without placeholders need no entry.
 
 ```json
 {
-  "1_full_table_scan.sql": {"min_views": 1000},
+  "1_full_table_scan.sql": {"min_views": 9900},
   "2_filesort.sql": {"status": "published", "limit": 10},
   "15_listed_parameters.sql": {"listed_params": ["User 1", "User 10"]}
 }
