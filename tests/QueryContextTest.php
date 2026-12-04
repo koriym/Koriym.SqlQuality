@@ -88,6 +88,28 @@ final class QueryContextTest extends TestCase
         $this->assertArrayNotHasKey('p', $aliases);
     }
 
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function updateModifierProvider(): iterable
+    {
+        yield 'IGNORE' => ["UPDATE IGNORE posts SET view_count = 0 WHERE title = 'abc'", ['posts' => 'posts']];
+        yield 'LOW_PRIORITY' => ["UPDATE LOW_PRIORITY posts SET view_count = 0 WHERE title = 'abc'", ['posts' => 'posts']];
+        yield 'both' => ["UPDATE LOW_PRIORITY IGNORE posts SET view_count = 0 WHERE title = 'abc'", ['posts' => 'posts']];
+        yield 'with an alias and a join' => ['UPDATE IGNORE posts p JOIN users u ON u.id = p.user_id SET p.view_count = 0', ['p' => 'posts', 'u' => 'users']];
+        yield 'before a derived table' => ['UPDATE IGNORE (SELECT id FROM users) t JOIN posts p ON p.user_id = t.id SET p.view_count = 0', ['users' => 'users', 'p' => 'posts']];
+    }
+
+    /**
+     * @param array<string, string> $aliases
+     *
+     * @dataProvider updateModifierProvider
+     */
+    public function testAliasesSkipTheModifiersOfUpdate(string $sql, array $aliases): void
+    {
+        $context = new QueryContext($sql, ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertSame($aliases, $context->aliases());
+    }
+
     public function testSchemaForResolvesAliasOrTableName(): void
     {
         $context = Fixture::load('4_no_index_on_join.sql');

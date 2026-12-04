@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `try-index` run by a user with ALTER but without INDEX added the trial index and then failed to drop it (`IndexCleanupFailed`), leaving it behind. The index is removed with `ALTER TABLE ... DROP INDEX`, which needs only ALTER; stderr names that statement
 - An index suggestion for a `TEXT` or `BLOB` column carried a `ddl` MySQL rejects (error 1170). It now has no `ddl`, and its description shows the form with a prefix length to pass to `try-index`
 - `FunctionInvalidatesIndex` was reported for a column the plan looks up by equality through its index (`ref`, `eq_ref` or `const` with the column in `used_key_parts`)
+- In `UPDATE IGNORE posts p ...` and `UPDATE LOW_PRIORITY posts p ...` the modifier was read as the table, so the schema of `posts` was not read and an index suggestion named the alias as the table (`CREATE INDEX idx_p_title ON p (title)`)
 
 ## [0.5.0] - 2026-11-05
 
