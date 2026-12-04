@@ -212,7 +212,7 @@ final class IndexTrialTest extends MySqlTestCase
         (new IndexTrial($pdo, $notice))->run('SELECT * FROM posts WHERE view_count > 9900', [], IndexDefinition::parse('posts(view_count)'));
 
         $this->assertCount(1, $notices);
-        $this->assertStringContainsString('DROP INDEX `sqlq_trial_posts_view_count` ON `posts`', $notices[0]);
+        $this->assertStringContainsString('ALTER TABLE `posts` DROP INDEX `sqlq_trial_posts_view_count`', $notices[0]);
     }
 
     public function testTheSessionLockWaitTimeoutIsLoweredForTheDdlAndRestored(): void

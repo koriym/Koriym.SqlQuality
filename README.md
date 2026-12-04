@@ -146,8 +146,8 @@ database.
 - The ALTER and the DROP wait for a metadata lock behind open transactions on the table, and other
   statements queue behind that wait, so the session's `lock_wait_timeout` is lowered to 10 seconds:
   a busy table makes the trial fail (exit 2) instead of stalling it.
-- Before the index is added, stderr names the `DROP INDEX` statement that removes it. A run killed
-  mid-trial can leave the `INVISIBLE` index behind; run that statement, or look for
+- Before the index is added, stderr names the `ALTER TABLE ... DROP INDEX` statement that removes it.
+  A run killed mid-trial can leave the `INVISIBLE` index behind; run that statement, or look for
   `sqlq_trial_%` / your index name in `information_schema.statistics`.
 - A table of another schema (`reporting.posts(view_count)`) is refused: connect to that schema with
   `--dsn` and name the table alone. A table qualified with the connection's own database, as a

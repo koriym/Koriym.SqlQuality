@@ -485,7 +485,7 @@ final class CliTest extends MySqlTestCase
             '--index=posts(view_count)',
         ]);
 
-        $this->assertStringContainsString('if this run is interrupted, remove it with: DROP INDEX `sqlq_trial_posts_view_count` ON `posts`', $stderr);
+        $this->assertStringContainsString('if this run is interrupted, remove it with: ALTER TABLE `posts` DROP INDEX `sqlq_trial_posts_view_count`', $stderr);
         $this->assertSame(0, $exitCode);
         $report = json_decode($stdout, true);
         $this->assertTrue($report['used']);
