@@ -64,7 +64,7 @@ final class SqlFileAnalyzerSafetyTest extends TestCase
         );
 
         $this->expectException(NotExplainable::class);
-        $this->expectExceptionMessage('DDL statement is not explainable in WD mode');
+        $this->expectExceptionMessage('DDL statement is not explainable');
 
         $analyzer->analyze('ddl.sql', []);
     }
@@ -83,6 +83,6 @@ final class SqlFileAnalyzerSafetyTest extends TestCase
 
         $run = $analyzer->analyzeSQLFiles(['ddl.sql' => []]);
 
-        $this->assertSame('NotExplainable: DDL statement is not explainable in WD mode', $run['skipped']['ddl.sql']);
+        $this->assertSame('NotExplainable: DDL statement is not explainable', $run['skipped']['ddl.sql']);
     }
 }

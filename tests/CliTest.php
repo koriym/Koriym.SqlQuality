@@ -382,7 +382,7 @@ final class CliTest extends MySqlTestCase
 
         $this->assertSame(2, $exitCode);
         $this->assertSame('', $stdout);
-        $this->assertStringContainsString('NotExplainable: DDL statement is not explainable in WD mode', $stderr);
+        $this->assertStringContainsString('NotExplainable: DDL statement is not explainable', $stderr);
         $this->assertStringNotContainsString('CREATE TABLE', $stderr);
     }
 
