@@ -17,7 +17,7 @@
 ## 動作要件
 
 - PHP 8.1以上、PDO MySQL
-- MySQL 8.0.18以上（`EXPLAIN ANALYZE`のため。`try-index`は不可視インデックスを使います）
+- MySQL 8.0.18以上（`EXPLAIN ANALYZE`のため。`try-index`は不可視インデックスを使います）。8.0、8.4、9.7、26.10でテストしています。
 
 ## インストール
 
