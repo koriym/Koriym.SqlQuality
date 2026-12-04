@@ -32,7 +32,8 @@ SQL の `DATE(created_at)` は、EXPLAIN では `cast(created_at as date)` に�
 ### 主な検出条件
 1. `attached_condition` で列が関数の引数になっている（`cast(col as date)`, `year(col)`, `lower(col)` 等。`IN (...)` は関数ではない）
 2. schema でその列がいずれかの index に含まれている（先頭列でなくてもよい）。index に無い列は報告しない
-3. `DATE(col) = '日付'` の形なら `col >= '日付' AND col < '日付' + INTERVAL 1 DAY` を `suggestion.sql` に付ける
+3. 実行計画がそのテーブルを等値で引いていて（`access_type` が `ref` / `eq_ref` / `const`）、`used_key_parts` にその列があるときは報告しない。条件に関数があっても、その列の index は検索に使われている
+4. `DATE(col) = '日付'` の形なら `col >= '日付' AND col < '日付' + INTERVAL 1 DAY` を `suggestion.sql` に付ける
 
 ## パフォーマンスへの影響
 

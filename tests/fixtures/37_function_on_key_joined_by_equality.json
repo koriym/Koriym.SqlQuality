@@ -1,0 +1,434 @@
+{
+    "sql": "-- Fine: the plan reads the key by equality despite the implicit cast\nSELECT u.id, o.total_amount\nFROM orders o\nJOIN users u ON u.id = o.reference_code\nWHERE o.status = 'pending';\n",
+    "explain": {
+        "query_block": {
+            "select_id": 1,
+            "cost_info": {
+                "query_cost": "25.50"
+            },
+            "nested_loop": [
+                {
+                    "table": {
+                        "table_name": "o",
+                        "access_type": "ref",
+                        "possible_keys": [
+                            "idx_orders_status_created"
+                        ],
+                        "key": "idx_orders_status_created",
+                        "used_key_parts": [
+                            "status"
+                        ],
+                        "key_length": "83",
+                        "ref": [
+                            "const"
+                        ],
+                        "rows_examined_per_scan": 40,
+                        "rows_produced_per_join": 40,
+                        "filtered": "100.00",
+                        "cost_info": {
+                            "read_cost": "7.50",
+                            "eval_cost": "4.00",
+                            "prefix_cost": "11.50",
+                            "data_read_per_join": "11K"
+                        },
+                        "used_columns": [
+                            "total_amount",
+                            "status",
+                            "reference_code"
+                        ],
+                        "attached_condition": "(`test`.`o`.`reference_code` is not null)"
+                    }
+                },
+                {
+                    "table": {
+                        "table_name": "u",
+                        "access_type": "eq_ref",
+                        "possible_keys": [
+                            "PRIMARY",
+                            "idx_users_id"
+                        ],
+                        "key": "PRIMARY",
+                        "used_key_parts": [
+                            "id"
+                        ],
+                        "key_length": "4",
+                        "ref": [
+                            "test.o.reference_code"
+                        ],
+                        "rows_examined_per_scan": 1,
+                        "rows_produced_per_join": 40,
+                        "filtered": "100.00",
+                        "using_index": true,
+                        "cost_info": {
+                            "read_cost": "10.00",
+                            "eval_cost": "4.00",
+                            "prefix_cost": "25.50",
+                            "data_read_per_join": "83K"
+                        },
+                        "used_columns": [
+                            "id"
+                        ],
+                        "attached_condition": "(cast(`test`.`u`.`id` as double) = cast(`test`.`o`.`reference_code` as double))"
+                    }
+                }
+            ]
+        }
+    },
+    "explain_analyze": "-> Nested loop inner join  (cost=25.5 rows=40) (actual time=0.0643..0.0643 rows=0 loops=1)\n    -> Filter: (o.reference_code is not null)  (cost=11.5 rows=40) (actual time=0.0249..0.0504 rows=40 loops=1)\n        -> Index lookup on o using idx_orders_status_created (status='pending')  (cost=11.5 rows=40) (actual time=0.0245..0.0479 rows=40 loops=1)\n    -> Filter: (cast(u.id as double) = cast(o.reference_code as double))  (cost=0.253 rows=1) (actual time=277e-6..277e-6 rows=0 loops=40)\n        -> Single-row covering index lookup on u using PRIMARY (id=o.reference_code)  (cost=0.253 rows=1) (actual time=182e-6..182e-6 rows=0 loops=40)\n",
+    "warnings": [
+        {
+            "Level": "Note",
+            "Code": 1003,
+            "Message": "/* select#1 */ select `test`.`u`.`id` AS `id`,`test`.`o`.`total_amount` AS `total_amount` from `test`.`orders` `o` join `test`.`users` `u` where ((`test`.`o`.`status` = 'pending') and (cast(`test`.`u`.`id` as double) = cast(`test`.`o`.`reference_code` as double)))"
+        }
+    ],
+    "schema": {
+        "orders": {
+            "columns": [
+                {
+                    "COLUMN_NAME": "id",
+                    "DATA_TYPE": "int",
+                    "COLUMN_TYPE": "int",
+                    "IS_NULLABLE": "NO",
+                    "COLUMN_KEY": "PRI",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "user_id",
+                    "DATA_TYPE": "int",
+                    "COLUMN_TYPE": "int",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "MUL",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "total_amount",
+                    "DATA_TYPE": "decimal",
+                    "COLUMN_TYPE": "decimal(10,2)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "status",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(20)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "MUL",
+                    "COLUMN_DEFAULT": "pending",
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "created_at",
+                    "DATA_TYPE": "datetime",
+                    "COLUMN_TYPE": "datetime",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": "CURRENT_TIMESTAMP",
+                    "EXTRA": "DEFAULT_GENERATED"
+                },
+                {
+                    "COLUMN_NAME": "reference_code",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(50)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "INDEX_NAME": "idx_orders_status_created",
+                    "COLUMN_NAME": "status",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 3
+                },
+                {
+                    "INDEX_NAME": "idx_orders_status_created",
+                    "COLUMN_NAME": "created_at",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 2,
+                    "CARDINALITY": 436
+                },
+                {
+                    "INDEX_NAME": "idx_orders_user_id",
+                    "COLUMN_NAME": "user_id",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 875
+                },
+                {
+                    "INDEX_NAME": "idx_orders_user_status",
+                    "COLUMN_NAME": "user_id",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 875
+                },
+                {
+                    "INDEX_NAME": "idx_orders_user_status",
+                    "COLUMN_NAME": "status",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 2,
+                    "CARDINALITY": 934
+                },
+                {
+                    "INDEX_NAME": "PRIMARY",
+                    "COLUMN_NAME": "id",
+                    "NON_UNIQUE": 0,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 2000
+                }
+            ],
+            "status": {
+                "table_rows": 2000,
+                "data_length": 163840,
+                "index_length": 212992,
+                "auto_increment": null,
+                "create_time": "2026-12-04 19:30:42",
+                "update_time": "2026-12-04 19:30:44"
+            }
+        },
+        "users": {
+            "columns": [
+                {
+                    "COLUMN_NAME": "id",
+                    "DATA_TYPE": "int",
+                    "COLUMN_TYPE": "int",
+                    "IS_NULLABLE": "NO",
+                    "COLUMN_KEY": "PRI",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "name",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(255)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "email",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(255)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "status",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(20)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "MUL",
+                    "COLUMN_DEFAULT": "active",
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "created_at",
+                    "DATA_TYPE": "datetime",
+                    "COLUMN_TYPE": "datetime",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": "CURRENT_TIMESTAMP",
+                    "EXTRA": "DEFAULT_GENERATED"
+                },
+                {
+                    "COLUMN_NAME": "updated_at",
+                    "DATA_TYPE": "datetime",
+                    "COLUMN_TYPE": "datetime",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": "CURRENT_TIMESTAMP",
+                    "EXTRA": "DEFAULT_GENERATED on update CURRENT_TIMESTAMP"
+                }
+            ],
+            "indexes": [
+                {
+                    "INDEX_NAME": "idx_users_id",
+                    "COLUMN_NAME": "id",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 1000
+                },
+                {
+                    "INDEX_NAME": "idx_users_status_created",
+                    "COLUMN_NAME": "status",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 3
+                },
+                {
+                    "INDEX_NAME": "idx_users_status_created",
+                    "COLUMN_NAME": "created_at",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 2,
+                    "CARDINALITY": 502
+                },
+                {
+                    "INDEX_NAME": "PRIMARY",
+                    "COLUMN_NAME": "id",
+                    "NON_UNIQUE": 0,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 1000
+                }
+            ],
+            "status": {
+                "table_rows": 1000,
+                "data_length": 114688,
+                "index_length": 65536,
+                "auto_increment": null,
+                "create_time": "2026-12-04 19:30:42",
+                "update_time": "2026-12-04 19:30:42"
+            }
+        }
+    },
+    "optimizer_trace": {
+        "tables": [
+            {
+                "table": "o",
+                "select": 1,
+                "range_analysis": {
+                    "table_scan": {
+                        "rows": 2000,
+                        "cost": 204.6
+                    },
+                    "potential_range_indexes": [
+                        {
+                            "index": "PRIMARY",
+                            "usable": false,
+                            "cause": "not_applicable"
+                        },
+                        {
+                            "index": "idx_orders_user_id",
+                            "usable": false,
+                            "cause": "not_applicable"
+                        },
+                        {
+                            "index": "idx_orders_status_created",
+                            "usable": true,
+                            "key_parts": [
+                                "status",
+                                "created_at",
+                                "id"
+                            ]
+                        },
+                        {
+                            "index": "idx_orders_user_status",
+                            "usable": false,
+                            "cause": "not_applicable"
+                        }
+                    ],
+                    "setup_range_conditions": [],
+                    "group_index_range": {
+                        "chosen": false,
+                        "cause": "not_single_table"
+                    },
+                    "skip_scan_range": {
+                        "chosen": false,
+                        "cause": "not_single_table"
+                    },
+                    "analyzing_range_alternatives": {
+                        "range_scan_alternatives": [
+                            {
+                                "index": "idx_orders_status_created",
+                                "ranges": [
+                                    "status = 'pending'"
+                                ],
+                                "index_dives_for_eq_ranges": true,
+                                "rowid_ordered": false,
+                                "using_mrr": false,
+                                "index_only": false,
+                                "in_memory": 1,
+                                "rows": 40,
+                                "cost": 14.26,
+                                "chosen": true
+                            }
+                        ],
+                        "analyzing_roworder_intersect": {
+                            "usable": false,
+                            "cause": "too_few_roworder_scans"
+                        }
+                    },
+                    "chosen_range_access_summary": {
+                        "range_access_plan": {
+                            "type": "range_scan",
+                            "index": "idx_orders_status_created",
+                            "rows": 40,
+                            "ranges": [
+                                "status = 'pending'"
+                            ]
+                        },
+                        "rows_for_plan": 40,
+                        "cost_for_plan": 14.26,
+                        "chosen": true
+                    }
+                },
+                "considered_access_paths": [
+                    {
+                        "access_type": "ref",
+                        "index": "idx_orders_status_created",
+                        "rows": 40,
+                        "cost": 11.5,
+                        "chosen": true
+                    },
+                    {
+                        "access_type": "range",
+                        "range_details": {
+                            "used_index": "idx_orders_status_created"
+                        },
+                        "chosen": false,
+                        "cause": "heuristic_index_cheaper"
+                    }
+                ]
+            },
+            {
+                "table": "u",
+                "select": 1,
+                "considered_access_paths": [
+                    {
+                        "access_type": "eq_ref",
+                        "index": "PRIMARY",
+                        "rows": 1,
+                        "cost": 14,
+                        "chosen": true,
+                        "cause": "clustered_pk_chosen_by_heuristics"
+                    },
+                    {
+                        "access_type": "scan",
+                        "chosen": false,
+                        "cause": "covering_index_better_than_full_scan"
+                    }
+                ]
+            }
+        ],
+        "transformations": [],
+        "condition_processing": [
+            {
+                "condition": "WHERE",
+                "original_condition": "((`o`.`status` = 'pending') and (`u`.`id` = `o`.`reference_code`))",
+                "steps": [
+                    {
+                        "transformation": "equality_propagation",
+                        "resulting_condition": "((`u`.`id` = `o`.`reference_code`) and multiple equal('pending', `o`.`status`))"
+                    },
+                    {
+                        "transformation": "constant_propagation",
+                        "resulting_condition": "((`u`.`id` = `o`.`reference_code`) and multiple equal('pending', `o`.`status`))"
+                    },
+                    {
+                        "transformation": "trivial_condition_removal",
+                        "resulting_condition": "((`u`.`id` = `o`.`reference_code`) and multiple equal('pending', `o`.`status`))"
+                    }
+                ]
+            }
+        ]
+    }
+}

@@ -59,6 +59,49 @@ final class FunctionInvalidatesIndexDetectorTest extends TestCase
         $this->assertSame('created_at', $findings[0]->evidence['column']);
     }
 
+    public function testIgnoresAColumnTheTableIsReadByEqualityThroughAnIndex(): void
+    {
+        $this->assertSame([], (new FunctionInvalidatesIndexDetector())->detect(Fixture::load('37_function_on_key_joined_by_equality.sql')));
+        foreach (['ref', 'eq_ref', 'const'] as $accessType) {
+            $this->assertSame([], (new FunctionInvalidatesIndexDetector())->detect(self::plan($accessType, 'idx_posts_status_created', ['status'], '(year(`test`.`posts`.`status`) = 2024)')), $accessType);
+        }
+    }
+
+    public function testReportsAFunctionOnAColumnTheRangeScanUses(): void
+    {
+        $findings = (new FunctionInvalidatesIndexDetector())->detect(self::plan('range', 'idx_posts_status_created', ['status', 'created_at'], "((`test`.`posts`.`created_at` > TIMESTAMP'2024-01-01 00:00:00') and (cast(`test`.`posts`.`created_at` as date) = '2024-02-01'))"));
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('created_at', $findings[0]->evidence['column']);
+    }
+
+    public function testReportsAFunctionOnTheColumnAfterTheOneUsedByEquality(): void
+    {
+        $findings = (new FunctionInvalidatesIndexDetector())->detect(self::plan('ref', 'idx_posts_status_created', ['status'], '(year(`test`.`posts`.`created_at`) = 2024)'));
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('created_at', $findings[0]->evidence['column']);
+    }
+
+    public function testReportsAFunctionOnAColumnWhenTheTableIsReadWithAnotherIndex(): void
+    {
+        $findings = (new FunctionInvalidatesIndexDetector())->detect(self::plan('ref', 'idx_posts_user_id', ['user_id'], '(year(`test`.`posts`.`created_at`) = 2024)'));
+
+        $this->assertCount(1, $findings);
+    }
+
+    /** @param list<string> $usedKeyParts */
+    private static function plan(string $accessType, string $key, array $usedKeyParts, string $attachedCondition): QueryContext
+    {
+        return new QueryContext(
+            sql: '',
+            explain: ['query_block' => ['select_id' => 1, 'table' => ['table_name' => 'posts', 'access_type' => $accessType, 'key' => $key, 'used_key_parts' => $usedKeyParts, 'attached_condition' => $attachedCondition, 'rows_examined_per_scan' => 10, 'filtered' => 100.0]]],
+            explainAnalyze: null,
+            warnings: [],
+            schema: ['posts' => ['columns' => [], 'indexes' => [['INDEX_NAME' => 'idx_posts_status_created', 'COLUMN_NAME' => 'status', 'NON_UNIQUE' => 1, 'SEQ_IN_INDEX' => 1, 'CARDINALITY' => 3], ['INDEX_NAME' => 'idx_posts_status_created', 'COLUMN_NAME' => 'created_at', 'NON_UNIQUE' => 1, 'SEQ_IN_INDEX' => 2, 'CARDINALITY' => 4956]], 'status' => ['table_rows' => 4956]]],
+        );
+    }
+
     private static function condition(string $attachedCondition): QueryContext
     {
         return new QueryContext(
