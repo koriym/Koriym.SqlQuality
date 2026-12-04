@@ -180,6 +180,99 @@ final class FullTableScanDetectorTest extends TestCase
         );
     }
 
+    public function testReportsAnUpdateThatWalksTheClusteredIndexWithACondition(): void
+    {
+        $findings = (new FullTableScanDetector())->detect(Fixture::load('33_update_full_scan.sql'));
+
+        $this->assertCount(1, $findings);
+        $this->assertNull($findings[0]->severity);
+        $this->assertSame('posts', $findings[0]->evidence['table_name']);
+        $this->assertSame('index', $findings[0]->evidence['access_type']);
+        $this->assertSame('PRIMARY', $findings[0]->evidence['key']);
+        $this->assertSame('CREATE INDEX idx_posts_title ON posts (title)', $findings[0]->suggestion['ddl'] ?? null);
+    }
+
+    public function testClusteredWalkOfAWriteBelowTheLowVolumeThresholdIsInfo(): void
+    {
+        $findings = (new FullTableScanDetector())->detect(self::writeContext('update', rows: 50, condition: '(`test`.`posts`.`title` = \'abc\')'));
+
+        $this->assertSame('Info', $findings[0]->severity);
+    }
+
+    public function testReportsADeleteThatWalksTheClusteredIndexWithACondition(): void
+    {
+        $findings = (new FullTableScanDetector())->detect(self::writeContext('delete', rows: 5000, condition: '(`test`.`posts`.`title` = \'abc\')'));
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('index', $findings[0]->evidence['access_type']);
+    }
+
+    public function testAllAccessEvidenceOmitsAccessType(): void
+    {
+        $findings = (new FullTableScanDetector())->detect(Fixture::load('1_full_table_scan.sql'));
+
+        $this->assertArrayNotHasKey('access_type', $findings[0]->evidence);
+    }
+
+    public function testDoesNotReportAnUpdateBoundedByThePrimaryKey(): void
+    {
+        $this->assertSame([], (new FullTableScanDetector())->detect(Fixture::load('34_update_primary_key_range.sql')));
+    }
+
+    public function testDoesNotReportAnUpdateWithoutCondition(): void
+    {
+        $this->assertSame([], (new FullTableScanDetector())->detect(self::writeContext('update', rows: 5000, condition: null)));
+    }
+
+    public function testDoesNotReportAnOrderedUpdateWithLimitAndNoCondition(): void
+    {
+        $this->assertSame([], (new FullTableScanDetector())->detect(self::writeContext('update', rows: 5, condition: null)));
+    }
+
+    public function testDoesNotReportAWriteThatWalksAnotherIndex(): void
+    {
+        $this->assertSame([], (new FullTableScanDetector())->detect(self::writeContext('update', rows: 5000, condition: '(`test`.`posts`.`title` = \'abc\')', key: 'idx_posts_title')));
+    }
+
+    public function testDoesNotReportAnIndexScanOfASelect(): void
+    {
+        $context = new QueryContext(
+            sql: 'SELECT id FROM posts ORDER BY id',
+            explain: ['query_block' => ['select_id' => 1, 'table' => ['table_name' => 'posts', 'access_type' => 'index', 'key' => 'PRIMARY', 'rows_examined_per_scan' => 5000, 'attached_condition' => '(`test`.`posts`.`title` = \'abc\')']]],
+            explainAnalyze: null,
+            warnings: [],
+            schema: [],
+        );
+
+        $this->assertSame([], (new FullTableScanDetector())->detect($context));
+    }
+
+    public function testMultiTableUpdateKeepsTheAllAccessFinding(): void
+    {
+        $findings = (new FullTableScanDetector())->detect(Fixture::load('20_multi_table_update.sql'));
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('c', $findings[0]->evidence['table_name']);
+        $this->assertArrayNotHasKey('access_type', $findings[0]->evidence);
+    }
+
+    /** @param 'update'|'delete' $marker */
+    private static function writeContext(string $marker, int $rows, string|null $condition, string $key = 'PRIMARY'): QueryContext
+    {
+        $table = [$marker => true, 'table_name' => 'posts', 'access_type' => 'index', 'key' => $key, 'rows_examined_per_scan' => $rows, 'filtered' => '100.00'];
+        if ($condition !== null) {
+            $table['attached_condition'] = $condition;
+        }
+
+        return new QueryContext(
+            sql: 'UPDATE posts SET view_count = 0',
+            explain: ['query_block' => ['select_id' => 1, 'table' => $table]],
+            explainAnalyze: null,
+            warnings: [],
+            schema: [],
+        );
+    }
+
     public function testIgnoresATableFunction(): void
     {
         $findings = (new FullTableScanDetector())->detect(new QueryContext(

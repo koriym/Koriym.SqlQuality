@@ -33,6 +33,7 @@ use stdClass;
  *   using_filesort?: bool,
  *   using_index?: bool,
  *   update?: bool,
+ *   delete?: bool,
  *   used_columns?: list<string>,
  *   materialized_from_subquery?: array<string, mixed>,
  *   table_function?: string

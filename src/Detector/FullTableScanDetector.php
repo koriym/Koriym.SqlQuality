@@ -27,6 +27,9 @@ final class FullTableScanDetector implements DetectorInterface
     /** Below this row count a full scan is cheap enough to report as Info rather than the default Critical */
     private const LOW_VOLUME_ROWS = 100;
 
+    /** The clustered index of an InnoDB table holds its rows, so walking it is a table scan */
+    private const CLUSTERED_INDEX = 'PRIMARY';
+
     #[Override]
     public function detect(QueryContext $context): array
     {
@@ -34,11 +37,16 @@ final class FullTableScanDetector implements DetectorInterface
         $walker = new ExplainWalker();
         foreach ($context->tableAccesses() as $access) {
             $table = $access['table'];
-            if ($table['access_type'] !== 'ALL' || str_starts_with($table['table_name'], '<') || isset($table['materialized_from_subquery']) || isset($table['table_function'])) {
+            $clusteredScan = $this->isFilteredClusteredIndexWalk($table);
+            if (($table['access_type'] !== 'ALL' && ! $clusteredScan) || str_starts_with($table['table_name'], '<') || isset($table['materialized_from_subquery']) || isset($table['table_function'])) {
                 continue;
             }
 
             $evidence = array_intersect_key($table, array_flip(['table_name', 'rows_examined_per_scan', 'filtered', 'possible_keys', 'key', 'attached_condition']));
+            if ($clusteredScan) {
+                $evidence['access_type'] = $table['access_type'];
+            }
+
             $reason = null;
             if ($this->hasUnusedIndex($table)) {
                 $select = $walker->selectId($context->explain['query_block'], $access['path']);
@@ -57,6 +65,19 @@ final class FullTableScanDetector implements DetectorInterface
         }
 
         return $findings;
+    }
+
+    /**
+     * An UPDATE or DELETE that walks the whole clustered index of the table it writes to test a condition.
+     *
+     * @param ExplainTable $table
+     */
+    private function isFilteredClusteredIndexWalk(array $table): bool
+    {
+        return (isset($table['update']) || isset($table['delete']))
+            && $table['access_type'] === 'index'
+            && ($table['key'] ?? null) === self::CLUSTERED_INDEX
+            && isset($table['attached_condition']);
     }
 
     /** @param ExplainTable $table */

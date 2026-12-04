@@ -41,6 +41,7 @@ recommended: true
    - `index_merge_union`: `OR` を 1 本のインデックスで処理できず、index merge union がテーブルスキャンに負けた。複合インデックスか `UNION` への書き換え（`rewrite`）
    - `join_key_only`: 結合順の先頭テーブルで、使えるキーが結合キーだけ。スキャンは想定どおりなので提案なし
    - トレースが無い、または上記に当てはまらない場合はレビュー（`review`）を提案
+4. `UPDATE` / `DELETE` が書き込むテーブルは、`access_type` が `index`、`key` が `PRIMARY` で `attached_condition` を持つ場合も検出する（InnoDB ではクラスタ化インデックスの走査がテーブル全体の走査にあたる）。`evidence` に `access_type` と `key` を載せる。条件のない `UPDATE`（全行を書き換える文）と、主キーの `=` や `BETWEEN` で絞る文は対象外
 
 ## パフォーマンスへの影響
 
