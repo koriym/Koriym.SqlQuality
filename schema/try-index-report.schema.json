@@ -59,7 +59,7 @@
     },
     "effective": {
       "type": "boolean",
-      "description": "Used, and the cost fell by at least min_improvement_percent. MySQL reports no cost for a single-table UPDATE or DELETE, so the cost of one never falls"
+      "description": "Used, and the cost fell by at least min_improvement_percent. When the plan of an UPDATE or DELETE reports no query_cost (a single-table statement with a plain WHERE reports none), the cost never falls"
     },
     "kept": {
       "type": "boolean",

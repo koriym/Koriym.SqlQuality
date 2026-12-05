@@ -58,7 +58,7 @@ skipped (the report is still printed).
 ```json
 {
   "1_full_table_scan.sql": {"min_views": 9900},
-  "15_listed_parameters.sql": {"names": ["Alice", "Bob"]}
+  "15_listed_parameters.sql": {"listed_params": ["User 1", "User 10"]}
 }
 ```
 
@@ -142,9 +142,9 @@ column, so a suggestion that names one is a `review` without `ddl`. The index is
 `INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`, the statement is measured with `use_invisible_indexes=on` in
 this session only, and the index is dropped. The report says whether the plan `used` it and whether it
 was `effective` (used, and the cost fell by `--min-improvement`, default 5%). Exit 0 when effective, 1 when not.
-MySQL reports no cost for a single-table `UPDATE` or `DELETE`, so `cost_change_percent` is 0 for one and
-`effective` does not tell whether the index helps: read `used` and `issues.resolved`, and weigh what the
-index costs on writes yourself.
+When the plan of an `UPDATE` or `DELETE` reports no `query_cost` (a single-table statement with a plain
+`WHERE` reports none), `cost_change_percent` is 0 and `effective` does not tell whether the index helps:
+read `used` and `issues.resolved`, and weigh what the index costs on writes yourself.
 
 `--keep` keeps an effective index and makes it visible; an ineffective one is dropped either way.
 Building an index reads the whole table and needs the ALTER privilege: run it against a development

@@ -76,9 +76,10 @@ trial index; if a run is interrupted, run that statement before anything else. R
 `cost_change_percent` and `issues.resolved` either way. Two suggestions for the same table: try the
 composite one first.
 
-MySQL reports no cost for a single-table `UPDATE` or `DELETE`, so the trial of one exits 1 with
-`cost_change_percent` 0 even when the index helps. When `used` is true and `issues.resolved` names the
-issue, list the index for manual review instead of recommending it: the write also has to maintain it.
+When the plan of an `UPDATE` or `DELETE` reports no `query_cost` (a single-table statement with a plain
+`WHERE` reports none), the trial exits 1 with `cost_change_percent` 0 even when the index helps. When
+`used` is true and `issues.resolved` names the issue, list the index for manual review instead of
+recommending it: the write also has to maintain it.
 
 An index suggestion without `suggestion.ddl` is for a TEXT or BLOB column, which needs a prefix length.
 Choose `N` from the data (for example the length at which `COUNT(DISTINCT LEFT(col, N))` stops growing),
