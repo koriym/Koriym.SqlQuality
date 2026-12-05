@@ -78,12 +78,27 @@ final class QueryContextTest extends TestCase
         $this->assertSame(['u' => 'users', 'p' => 'posts'], $context->aliases());
     }
 
-    public function testAModifierWordFollowedByADollarSignIsNotSkippedAsAModifier(): void
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function dollarSignNameProvider(): iterable
     {
-        $context = new QueryContext('UPDATE ignore$archive SET view_count = 0', ['query_block' => [], 'analyze_result' => []], null, [], []);
+        yield 'a table starting with a modifier word' => ['UPDATE ignore$archive SET view_count = 0', ['ignore$archive' => 'ignore$archive']];
+        yield 'a table with an alias' => ["SELECT * FROM posts\$2024 p WHERE p.title = 'abc'", ['p' => 'posts$2024']];
+        yield 'a schema and a table' => ['SELECT * FROM app$db.posts$2024', ['posts$2024' => 'app$db.posts$2024']];
+        yield 'an alias starting with a keyword' => ['SELECT * FROM posts order$1 JOIN users u$1 ON u$1.id = order$1.user_id', ['order$1' => 'posts', 'u$1' => 'users']];
+        yield 'a keyword after a table' => ['SELECT * FROM posts$2024 WHERE id = 1', ['posts$2024' => 'posts$2024']];
+        yield 'a column ending with a keyword' => ['SELECT total$from t FROM posts', ['posts' => 'posts']];
+    }
 
-        // "$" is not read as a name character, so the name ends before it
-        $this->assertSame(['ignore' => 'ignore'], $context->aliases());
+    /**
+     * @param array<string, string> $aliases
+     *
+     * @dataProvider dollarSignNameProvider
+     */
+    public function testANameContainingADollarSignIsReadInFull(string $sql, array $aliases): void
+    {
+        $context = new QueryContext($sql, ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertSame($aliases, $context->aliases());
     }
 
     public function testASchemaNamedAsAnUpdateModifierIsReadAfterFromAndJoin(): void

@@ -369,4 +369,28 @@ final class SqlFileAnalyzerTest extends MySqlTestCase
             $pdo->exec("DROP DATABASE {$schema}");
         }
     }
+
+    public function testATableNamedWithADollarSignGetsItsSchemaAndASuggestionNamingIt(): void
+    {
+        $pdo = $this->connect();
+        $schema = $this->createScratchDatabase($pdo, 'sqlquality_dollar');
+        $table = $schema . '.posts$2024';
+
+        try {
+            $pdo->exec("CREATE TABLE {$table} LIKE posts");
+            $pdo->exec("INSERT INTO {$table} SELECT * FROM posts");
+            $pdo->query("ANALYZE TABLE {$table}")->fetchAll();
+
+            ['result' => $result, 'context' => $context] = (new SqlFileAnalyzer($pdo))->explainSql("SELECT * FROM {$table} p WHERE p.title = 'abc'", []);
+
+            $this->assertSame([$table], array_keys($context->schema));
+            $this->assertNotSame([], $context->indexColumns('p'));
+            $this->assertSame(
+                ["CREATE INDEX idx_posts\$2024_title ON {$table} (title)"],
+                array_column(array_column($result['issues'], 'suggestion'), 'ddl'),
+            );
+        } finally {
+            $pdo->exec("DROP DATABASE {$schema}");
+        }
+    }
 }

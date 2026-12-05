@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An index suggestion that named a JSON or spatial column carried a `ddl` `try-index` cannot add (errors 3152, 1252, 1070, 1846). It is now a `review` suggestion without `ddl`
 - `FunctionInvalidatesIndex` was reported for a column the plan looks up by equality through its index (`ref`, `eq_ref` or `const` with the column in `used_key_parts`)
 - In `UPDATE IGNORE posts p ...` and `UPDATE LOW_PRIORITY posts p ...` the modifier was read as the table, so the schema of `posts` was not read and an index suggestion named the alias as the table (`CREATE INDEX idx_p_title ON p (title)`)
+- A table, schema or alias name containing `$` (`FROM posts$2024 p`) was cut at the `$`, so the schema of the table was not read and an index suggestion named the alias as the table
 
 ## [0.5.0] - 2026-11-05
 
