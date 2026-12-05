@@ -62,7 +62,7 @@ final class FunctionInvalidatesIndexDetectorTest extends TestCase
     public function testIgnoresAColumnTheTableIsReadByEqualityThroughAnIndex(): void
     {
         $this->assertSame([], (new FunctionInvalidatesIndexDetector())->detect(Fixture::load('37_function_on_key_joined_by_equality.sql')));
-        foreach (['ref', 'eq_ref', 'const'] as $accessType) {
+        foreach (['ref', 'ref_or_null', 'eq_ref', 'const'] as $accessType) {
             $this->assertSame([], (new FunctionInvalidatesIndexDetector())->detect(self::plan($accessType, 'idx_posts_status_created', ['status'], '(year(`test`.`posts`.`status`) = 2024)')), $accessType);
         }
     }

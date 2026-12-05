@@ -22,7 +22,7 @@ use function str_contains;
 final class FunctionInvalidatesIndexDetector implements DetectorInterface
 {
     private const QUOTED_LITERAL = "/^'[^']*'$/";
-    private const EQUALITY_ACCESS = ['ref', 'eq_ref', 'const'];
+    private const EQUALITY_ACCESS = ['ref', 'ref_or_null', 'eq_ref', 'const'];
 
     #[Override]
     public function detect(QueryContext $context): array
