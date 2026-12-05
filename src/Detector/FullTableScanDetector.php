@@ -11,6 +11,7 @@ use Koriym\SqlQuality\Types;
 use Override;
 
 use function array_column;
+use function array_diff;
 use function array_filter;
 use function array_flip;
 use function array_intersect_key;
@@ -137,7 +138,12 @@ final class FullTableScanDetector implements DetectorInterface
     /** @param ExplainTable $table */
     private function hasUnusedIndex(array $table): bool
     {
-        return ($table['possible_keys'] ?? []) !== [] && ($table['key'] ?? null) === null;
+        $possibleKeys = $table['possible_keys'] ?? [];
+        if ($this->isFilteredClusteredIndexWalk($table)) {
+            return array_diff($possibleKeys, [self::CLUSTERED_INDEX]) !== [];
+        }
+
+        return $possibleKeys !== [] && ($table['key'] ?? null) === null;
     }
 
     /**

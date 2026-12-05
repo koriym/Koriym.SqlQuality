@@ -207,6 +207,16 @@ final class FullTableScanDetectorTest extends TestCase
         $this->assertSame('index', $findings[0]->evidence['access_type']);
     }
 
+    public function testReviewsAnIndexTheClusteredIndexWalkLeftUnused(): void
+    {
+        $condition = '(year(`test`.`posts`.`created_at`) = 2024)';
+        $unused = (new FullTableScanDetector())->detect(self::writeContext('update', rows: 5000, condition: $condition, possibleKeys: ['idx_posts_status_created']));
+        $onlyPrimary = (new FullTableScanDetector())->detect(self::writeContext('update', rows: 5000, condition: $condition, possibleKeys: ['PRIMARY']));
+
+        $this->assertSame('review', $unused[0]->suggestion['kind'] ?? null);
+        $this->assertNull($onlyPrimary[0]->suggestion);
+    }
+
     public function testAllAccessEvidenceOmitsAccessType(): void
     {
         $findings = (new FullTableScanDetector())->detect(Fixture::load('1_full_table_scan.sql'));
@@ -219,12 +229,12 @@ final class FullTableScanDetectorTest extends TestCase
         $this->assertSame([], (new FullTableScanDetector())->detect(Fixture::load('34_update_primary_key_range.sql')));
     }
 
-    public function testDoesNotReportAnUpdateWithoutCondition(): void
+    public function testDoesNotReportAClusteredIndexWalkWithoutCondition(): void
     {
         $this->assertSame([], (new FullTableScanDetector())->detect(self::writeContext('update', rows: 5000, condition: null)));
     }
 
-    public function testDoesNotReportAnOrderedUpdateWithLimitAndNoCondition(): void
+    public function testDoesNotReportAnOrderedClusteredIndexWalkWithLimitAndNoCondition(): void
     {
         $this->assertSame([], (new FullTableScanDetector())->detect(self::writeContext('update', rows: 5, condition: null)));
     }
@@ -434,10 +444,17 @@ final class FullTableScanDetectorTest extends TestCase
         );
     }
 
-    /** @param 'update'|'delete' $marker */
-    private static function writeContext(string $marker, int $rows, string|null $condition, string $key = 'PRIMARY'): QueryContext
+    /**
+     * @param 'update'|'delete' $marker
+     * @param list<string>|null $possibleKeys
+     */
+    private static function writeContext(string $marker, int $rows, string|null $condition, string $key = 'PRIMARY', array|null $possibleKeys = null): QueryContext
     {
         $table = [$marker => true, 'table_name' => 'posts', 'access_type' => 'index', 'key' => $key, 'rows_examined_per_scan' => $rows, 'filtered' => '100.00'];
+        if ($possibleKeys !== null) {
+            $table['possible_keys'] = $possibleKeys;
+        }
+
         if ($condition !== null) {
             $table['attached_condition'] = $condition;
         }
