@@ -35,14 +35,23 @@ final class IndexSuggestionTest extends TestCase
         $this->assertSame('Add a composite index covering status, created_at', $suggestion['description']);
     }
 
-    public function testOmitsTheDdlForATextColumn(): void
+    /** @dataProvider prefixLengthTypes */
+    public function testOmitsTheDdlForATextOrBlobColumn(string $type): void
     {
-        $suggestion = IndexSuggestion::create(self::context(), 'p', ['content']);
+        $suggestion = IndexSuggestion::create(self::context(contentType: $type), 'p', ['content']);
 
         $this->assertNotNull($suggestion);
         $this->assertSame('index', $suggestion['kind']);
         $this->assertArrayNotHasKey('ddl', $suggestion);
         $this->assertStringContainsString('posts(content(N))', $suggestion['description']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function prefixLengthTypes(): iterable
+    {
+        foreach (['tinytext', 'text', 'mediumtext', 'longtext', 'tinyblob', 'blob', 'mediumblob', 'longblob'] as $type) {
+            yield $type => [$type];
+        }
     }
 
     public function testNamesTheQualifiedTableInTheShortFormForATextColumn(): void
@@ -116,12 +125,26 @@ final class IndexSuggestionTest extends TestCase
         $this->assertNull(IndexSuggestion::create(self::context(), 'p', ['user_id']));
     }
 
+    public function testNamesAColumnOnceWhenItIsRepeated(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['status', 'created_at', 'status']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('Add a composite index covering status, created_at', $suggestion['description']);
+        $this->assertSame('CREATE INDEX idx_posts_status_created_at ON posts (status, created_at)', $suggestion['ddl']);
+    }
+
+    public function testReturnsNullWhenAnIndexCoversTheColumnsOnceRepeatsAreDropped(): void
+    {
+        $this->assertNull(IndexSuggestion::create(self::context(), 'p', ['user_id', 'user_id']));
+    }
+
     public function testReturnsNullForEmptyColumns(): void
     {
         $this->assertNull(IndexSuggestion::create(self::context(), 'p', []));
     }
 
-    private static function context(string $shapeType = 'point', string $table = 'posts'): QueryContext
+    private static function context(string $shapeType = 'point', string $table = 'posts', string $contentType = 'TEXT'): QueryContext
     {
         return new QueryContext(
             sql: 'SELECT * FROM ' . $table . ' p',
@@ -133,7 +156,7 @@ final class IndexSuggestionTest extends TestCase
                     'columns' => [
                         ['COLUMN_NAME' => 'status', 'DATA_TYPE' => 'varchar', 'COLUMN_KEY' => ''],
                         ['COLUMN_NAME' => 'view_count', 'DATA_TYPE' => 'int', 'COLUMN_KEY' => ''],
-                        ['COLUMN_NAME' => 'content', 'DATA_TYPE' => 'TEXT', 'COLUMN_KEY' => ''],
+                        ['COLUMN_NAME' => 'content', 'DATA_TYPE' => $contentType, 'COLUMN_KEY' => ''],
                         ['COLUMN_NAME' => 'meta', 'DATA_TYPE' => 'json', 'COLUMN_KEY' => ''],
                         ['COLUMN_NAME' => 'shape', 'DATA_TYPE' => $shapeType, 'COLUMN_KEY' => ''],
                     ],

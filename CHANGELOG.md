@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An index suggestion for a `TEXT` or `BLOB` column carried a `ddl` MySQL rejects (error 1170). It now has no `ddl`, and its description shows the form with a prefix length to pass to `try-index`
 - An index suggestion that named a JSON or spatial column carried a `ddl` `try-index` cannot add (errors 3152, 1252, 1070, 1846). It is now a `review` suggestion without `ddl`
 - `FunctionInvalidatesIndex` was reported for a column the plan looks up by equality through its index (`ref`, `ref_or_null`, `eq_ref` or `const` with the column in `used_key_parts`)
+- An index suggestion named a column twice (`CREATE INDEX idx_posts_title_title ON posts (title, title)`, which MySQL rejects with error 1060) when the condition tested the column twice (`title IN (...) AND title > ...`)
 - In `UPDATE IGNORE posts p ...` and `UPDATE LOW_PRIORITY posts p ...` the modifier was read as the table, so the schema of `posts` was not read and an index suggestion named the alias as the table (`CREATE INDEX idx_p_title ON p (title)`)
 - A table, schema or alias name containing `$` (`FROM posts$2024 p`) was cut at the `$`, so the schema of the table was not read and an index suggestion named the alias as the table
 

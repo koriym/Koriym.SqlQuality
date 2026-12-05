@@ -9,6 +9,8 @@ use Koriym\SqlQuality\TableReferences;
 use Koriym\SqlQuality\Types;
 
 use function array_slice;
+use function array_unique;
+use function array_values;
 use function count;
 use function implode;
 use function in_array;
@@ -53,6 +55,7 @@ final class IndexSuggestion
      */
     public static function create(QueryContext $context, string $aliasOrTable, array $columns): array|null
     {
+        $columns = array_values(array_unique($columns));
         if ($columns === [] || self::hasMatchingIndex($context, $aliasOrTable, $columns)) {
             return null;
         }
