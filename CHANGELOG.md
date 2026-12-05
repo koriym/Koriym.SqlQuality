@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- `analyze` exits 2 when the directory holds no `*.sql` file, and when every file was skipped (the report is still printed). Both exited 0
+- `analyze` exits 2 when the directory holds no `*.sql` file and `--params` names none, and when every file was skipped (the report is still printed). Both exited 0
 - `FullTableScan` reports an `UPDATE` or `DELETE` that walks the primary key to test a condition (`access_type` `index`, `key` `PRIMARY`); the evidence carries `access_type`. A run with `--fail-on` or `--baseline` counts it as a new issue: fix the statement or record the baseline again
 - `FullTableScan` is `Info` for a scan without a condition directly under `LIMIT` that read fewer than 100 rows in `EXPLAIN ANALYZE`; `evidence.actual_rows` holds the count
 - The description of a single-column index suggestion is `Add an index on <column>`

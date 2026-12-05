@@ -25,6 +25,7 @@ use function proc_open;
 use function rmdir;
 use function str_replace;
 use function stream_get_contents;
+use function substr_count;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -209,6 +210,58 @@ final class CliTest extends MySqlTestCase
         $this->assertSame(2, $exitCode);
         $this->assertSame('', $stdout);
         $this->assertStringContainsString('No *.sql file', $stderr);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public function paramsNamingAFileInASubdirectoryProvider(): array
+    {
+        return [
+            'json' => ['params.json', '{"sub/q.sql": {}}'],
+            'php' => ['params.php', "<?php\nreturn ['sub/q.sql' => []];\n"],
+        ];
+    }
+
+    /** @dataProvider paramsNamingAFileInASubdirectoryProvider */
+    public function testAnalyzeReadsAFileNamedOnlyByTheParamsWhenTheDirectoryHasNoSqlFile(string $paramsFile, string $contents): void
+    {
+        $this->connect();
+        mkdir($this->workDir . '/nested');
+        mkdir($this->workDir . '/nested/sub');
+        file_put_contents($this->workDir . '/nested/sub/q.sql', 'SELECT id FROM users WHERE id = 1');
+        file_put_contents($this->workDir . '/' . $paramsFile, $contents);
+
+        [$exitCode, $stdout] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/nested', '--params=' . $this->workDir . '/' . $paramsFile]);
+        unlink($this->workDir . '/nested/sub/q.sql');
+        rmdir($this->workDir . '/nested/sub');
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame(['sub/q.sql'], array_keys(json_decode($stdout, true)['queries']));
+    }
+
+    public function testAnalyzeOfAMissingFileNamedOnlyByTheParamsExitsWithTwoAndListsItAsSkipped(): void
+    {
+        $this->connect();
+        mkdir($this->workDir . '/empty');
+        file_put_contents($this->workDir . '/params.json', '{"missing.sql": {}}');
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/empty', '--params=' . $this->workDir . '/params.json']);
+
+        $this->assertSame(2, $exitCode);
+        $this->assertSame(['missing.sql'], array_keys(json_decode($stdout, true)['skipped']));
+        $this->assertStringContainsString('No statement was analyzed', $stderr);
+    }
+
+    public function testAnalyzeWithAReportThatCannotBeEncodedPrintsOnlyTheEncodingError(): void
+    {
+        $this->connect();
+        file_put_contents($this->workDir . '/bad_name.php', "<?php\nreturn [\"bad\\xff.sql\" => []];\n");
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/sql', '--params=' . $this->workDir . '/bad_name.php']);
+
+        $this->assertSame(2, $exitCode);
+        $this->assertSame('', $stdout);
+        $this->assertSame(1, substr_count($stderr, 'Error:'));
+        $this->assertStringContainsString('could not be encoded as JSON', $stderr);
     }
 
     /** @return array<string, list<list<string>>> */

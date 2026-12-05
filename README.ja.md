@@ -37,7 +37,7 @@ composer require --dev koriym/sql-quality
 vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --fail-on=critical
 ```
 
-ディレクトリ内の`*.sql`をすべて分析します。`--params`はファイル名からパラメータへの対応です（`.json`、または同じ配列を返すPHPファイル）。対応のないファイルはパラメータなしで実行し、`:name`のプレースホルダが埋まらないファイルは`skipped`に`UnboundParameter: name, ...`として載ります。ディレクトリに`*.sql`がないとき（標準出力は空）と、すべてのファイルが`skipped`になって1文も分析できなかったとき（レポートは出力します）は、終了コード2で終わります。
+ディレクトリ内の`*.sql`をすべて分析します。`--params`はファイル名からパラメータへの対応です（`.json`、または同じ配列を返すPHPファイル）。対応のないファイルはパラメータなしで実行し、`:name`のプレースホルダが埋まらないファイルは`skipped`に`UnboundParameter: name, ...`として載ります。ディレクトリに`*.sql`がなく`--params`もファイルを挙げていないとき（標準出力は空）と、すべてのファイルが`skipped`になって1文も分析できなかったとき（レポートは出力します）は、終了コード2で終わります。
 
 ```json
 {

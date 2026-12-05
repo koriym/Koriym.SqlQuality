@@ -73,6 +73,7 @@ use const SIGTERM;
 final class Cli
 {
     public const VERSION = '0.5.0';
+    private const COULD_NOT_RUN = 2;
     private const DEFAULT_DSN = 'mysql:host=127.0.0.1;dbname=test';
     private const CONNECTION_OPTIONS = ['dsn', 'user', 'password'];
 
@@ -221,7 +222,7 @@ USAGE;
         $baseline = $baselineFile === null ? null : Baseline::fromFile($baselineFile);
         $threshold = $this->threshold($options);
         $analyzer = new SqlFileAnalyzer($this->connect($options), new ExplainAnalyzer(), $sqlDir);
-        if ($analyzer->sqlFiles() === []) {
+        if ($sqlParams === [] && $analyzer->sqlFiles() === []) {
             throw new UsageError("No *.sql file was found in {$sqlDir}");
         }
 
@@ -233,7 +234,7 @@ USAGE;
         }
 
         $exitCode = $this->writeReport((new JsonReportGenerator())->generate($run, $diff), $failed ? 1 : 0);
-        if ($run['results'] === []) {
+        if ($run['results'] === [] && $exitCode !== self::COULD_NOT_RUN) {
             return $this->fail('No statement was analyzed: ' . count($run['skipped']) . ' file(s) skipped, see "skipped" in the report.');
         }
 
@@ -661,6 +662,6 @@ USAGE;
     {
         fwrite($this->stderr, 'Error: ' . $message . PHP_EOL);
 
-        return 2;
+        return self::COULD_NOT_RUN;
     }
 }
