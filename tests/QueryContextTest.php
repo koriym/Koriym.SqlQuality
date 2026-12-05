@@ -78,6 +78,13 @@ final class QueryContextTest extends TestCase
         $this->assertSame(['u' => 'users', 'p' => 'posts'], $context->aliases());
     }
 
+    public function testAModifierWordFollowedByADollarSignIsNotSkippedAsAModifier(): void
+    {
+        $context = new QueryContext('UPDATE ignore$archive SET view_count = 0', ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertNotSame([], $context->aliases());
+    }
+
     public function testAliasesExcludeDerivedTables(): void
     {
         $aliases = Fixture::load('22_excessive_derived_tables.sql')->aliases();
@@ -96,6 +103,7 @@ final class QueryContextTest extends TestCase
         yield 'both' => ["UPDATE LOW_PRIORITY IGNORE posts SET view_count = 0 WHERE title = 'abc'", ['posts' => 'posts']];
         yield 'with an alias and a join' => ['UPDATE IGNORE posts p JOIN users u ON u.id = p.user_id SET p.view_count = 0', ['p' => 'posts', 'u' => 'users']];
         yield 'before a derived table' => ['UPDATE IGNORE (SELECT id FROM users) t JOIN posts p ON p.user_id = t.id SET p.view_count = 0', ['users' => 'users', 'p' => 'posts']];
+        yield 'a table whose name starts with a modifier' => ['UPDATE ignored_users SET view_count = 0', ['ignored_users' => 'ignored_users']];
     }
 
     /**
