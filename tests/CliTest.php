@@ -19,6 +19,7 @@ use function is_dir;
 use function json_decode;
 use function json_encode;
 use function mkdir;
+use function preg_match;
 use function proc_close;
 use function proc_open;
 use function rmdir;
@@ -518,6 +519,23 @@ final class CliTest extends MySqlTestCase
         $report = json_decode($stdout, true);
         $this->assertSame(1, $exitCode);
         $this->assertFalse($report['effective']);
+    }
+
+    public function testTryIndexAcceptsTheShortFormASuggestionShowsForATextColumn(): void
+    {
+        $pdo = $this->connect();
+        $database = $pdo->query('SELECT DATABASE()')->fetchColumn();
+        $this->assertIsString($database);
+        $sql = "SELECT * FROM {$database}.posts p WHERE p.content = 'x'";
+
+        [, $stdout] = $this->runCli(['explain', '--sql=' . $sql]);
+        $description = json_decode($stdout, true)['issues'][0]['suggestion']['description'];
+        $this->assertSame(1, preg_match('/try-index --index="([^"]+)"/', $description, $shortForm));
+
+        [$exitCode, $stdout] = $this->runCli(['try-index', '--sql=' . $sql, '--index=' . str_replace('(N)', '(10)', $shortForm[1])]);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertTrue(json_decode($stdout, true)['used']);
     }
 
     public function testTryIndexRejectsAValueForKeepAndANegativeMinImprovement(): void
