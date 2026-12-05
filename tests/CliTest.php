@@ -239,15 +239,25 @@ final class CliTest extends MySqlTestCase
         $this->assertStringContainsString('Error: No statement was analyzed: 1 file(s) skipped', $stderr);
     }
 
-    public function testAnalyzeThatSkipsSomeFilesKeepsTheExitCodeOfTheAnalyzedOnes(): void
+    /** @return array<string, array{string, int}> */
+    public static function analyzedBesideASkippedFileProvider(): array
+    {
+        return [
+            'no issue' => ['SELECT id FROM users WHERE id = 1', 0],
+            'a critical issue' => ['SELECT * FROM posts WHERE view_count > 9900', 1],
+        ];
+    }
+
+    /** @dataProvider analyzedBesideASkippedFileProvider */
+    public function testAnalyzeThatSkipsSomeFilesKeepsTheExitCodeOfTheAnalyzedOnes(string $sql, int $expectedExitCode): void
     {
         $this->connect();
-        file_put_contents($this->workDir . '/sql/2_plain.sql', 'SELECT id FROM users WHERE id = 1');
+        file_put_contents($this->workDir . '/sql/2_analyzed.sql', $sql);
 
         [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/sql', '--fail-on=critical']);
 
         $report = json_decode($stdout, true);
-        $this->assertSame(0, $exitCode);
+        $this->assertSame($expectedExitCode, $exitCode);
         $this->assertSame(['1_full_table_scan.sql'], array_keys($report['skipped']));
         $this->assertSame('', $stderr);
     }
@@ -382,8 +392,7 @@ final class CliTest extends MySqlTestCase
 
         $this->assertSame(2, $exitCode);
         $this->assertSame('', $stdout);
-        $this->assertStringContainsString('NotExplainable: DDL statement is not explainable', $stderr);
-        $this->assertStringNotContainsString('CREATE TABLE', $stderr);
+        $this->assertSame("Error: NotExplainable: DDL statement is not explainable\n", $stderr);
     }
 
     public function testExplainOfMissingTableExitsWithTwoAndReportsPdoException(): void
