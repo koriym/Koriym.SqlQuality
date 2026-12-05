@@ -28,7 +28,9 @@ final class TableReferences
     private const TABLE = '(?:`?\w+`?\s*\.\s*)?`?\w+`?';
     private const ALIAS = '(?:\s+(?:AS\s+)?(?!(?:' . self::KEYWORDS . ')\b)`?\w+`?)?';
     private const REFERENCE = self::TABLE . self::ALIAS;
-    private const UPDATE_MODIFIER = '(?:LOW_PRIORITY|IGNORE)(?![\w$])';
+
+    /** A modifier word directly followed by a name character or a period is a name: "ignored_users", "ignore.posts" */
+    private const UPDATE_MODIFIER = '(?:LOW_PRIORITY|IGNORE)(?![\w$.])';
     private const LIST = '/\b(?:FROM|JOIN|UPDATE(?:\s+' . self::UPDATE_MODIFIER . ')*)\s+(?!' . self::UPDATE_MODIFIER . ')(' . self::REFERENCE . '(?:\s*,\s*' . self::REFERENCE . ')*)/i';
     private const ITEM = '/^(?:`?(\w+)`?\s*\.\s*)?`?(\w+)`?(?:\s+(?:AS\s+)?`?(\w+)`?)?$/i';
 
