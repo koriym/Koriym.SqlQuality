@@ -48,12 +48,12 @@ stdout carries the JSON report and nothing else; errors go to stderr.
 vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --fail-on=critical
 ```
 
-Analyzes every `*.sql` file in the directory. `--params` maps a file name to its parameters
-(a `.json` file, or a PHP file returning the same array); a file without an entry runs without
-parameters, and one whose `:name` placeholders are not covered is listed in `skipped` as
-`UnboundParameter: name, ...`. The command exits 2 when the directory holds no `*.sql` file and
-`--params` names none (nothing on stdout), and when no statement was analyzed because every file was
-skipped (the report is still printed).
+Analyzes every `*.sql` file in the directory, and every file `--params` names. `--params` maps a
+file name to its parameters (a `.json` file, or a PHP file returning the same array); a file without
+an entry runs without parameters, and one whose `:name` placeholders are not covered is listed in
+`skipped` as `UnboundParameter: name, ...`. The command exits 2 when the directory holds no `*.sql`
+file and `--params` names none (nothing on stdout), and when no statement was analyzed because every
+file was skipped (the report is still printed).
 
 ```json
 {
@@ -169,7 +169,7 @@ database.
 |------|---------|
 | `0` | The check passed |
 | `1` | An issue reached `--fail-on`, a rewrite is not equivalent, or an index is not effective |
-| `2` | The command could not run: usage, connection, parameters, or a statement MySQL rejects; `analyze` also exits 2 when it finds no `*.sql` file or analyzes none. stderr names the exception, e.g. `UnboundParameter: target_date` |
+| `2` | The command could not run: usage, connection, parameters, or a statement MySQL rejects; `analyze` also exits 2 when it has no file to analyze or analyzes none. stderr names the exception, e.g. `UnboundParameter: target_date` |
 
 ### JSON Schema
 

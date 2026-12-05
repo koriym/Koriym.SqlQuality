@@ -35,9 +35,10 @@ $SQ analyze --sql-dir=<dir> [--params=<params file>] [--baseline=<baseline>] --f
 ```
 
 Keep the exit status: 0 nothing reached the level, 1 something did, 2 the run failed (stderr says why).
-Exit 2 includes a directory with no `*.sql` file, and a run where every file was skipped. Stop on exit 2;
-a run where every file was skipped still writes the report, so act on its `skipped` entries (next
-paragraph) first. stdout is the JSON report and nothing else; its shape is
+Exit 2 includes a run with no file to analyze (no `*.sql` file in the directory and none named by
+`--params`), and a run where every file was skipped. Stop on exit 2; a run where every file was
+skipped still writes the report, so act on its `skipped` entries (next paragraph) first. stdout is
+the JSON report and nothing else; its shape is
 `schema/analyze-report.schema.json`.
 
 Every `*.sql` file of the directory is analyzed. A file the params file does not cover runs without
