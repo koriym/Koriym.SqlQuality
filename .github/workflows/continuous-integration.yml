@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
 
     strategy:
+      fail-fast: false
       matrix:
         operating-system:
           - ubuntu-latest
@@ -19,10 +20,22 @@ jobs:
           - '8.2'
           - '8.3'
           - '8.4'
+        mysql-version:
+          - '8.0'
+        include:
+          - operating-system: ubuntu-latest
+            php-version: '8.4'
+            mysql-version: '8.4'
+          - operating-system: ubuntu-latest
+            php-version: '8.4'
+            mysql-version: '9.7'
+          - operating-system: ubuntu-latest
+            php-version: '8.4'
+            mysql-version: '26.10'
 
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:${{ matrix.mysql-version }}
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
           MYSQL_DATABASE: test
@@ -47,7 +60,7 @@ jobs:
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
       - name: Cache dependencies
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}

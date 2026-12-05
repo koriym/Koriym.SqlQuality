@@ -26,7 +26,7 @@ volume change.
 ## Requirements
 
 - PHP 8.1+ with PDO MySQL
-- MySQL 8.0.18+ (`EXPLAIN ANALYZE`; `try-index` uses invisible indexes)
+- MySQL 8.0.18+ (`EXPLAIN ANALYZE`; `try-index` uses invisible indexes). Tested on 8.0, 8.4, 9.7 and 26.10.
 
 ## Installation
 

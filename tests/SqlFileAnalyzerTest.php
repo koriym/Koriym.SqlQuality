@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Koriym\SqlQuality;
 
+use Koriym\SqlQuality\Exception\InvalidExplainResult;
 use Koriym\SqlQuality\Exception\NotExplainable;
+use PDO;
 use PDOException;
 use RuntimeException;
 
@@ -192,6 +194,76 @@ final class SqlFileAnalyzerTest extends MySqlTestCase
         $this->expectExceptionMessage(RestoreFailingPdo::MESSAGE);
 
         $analyzer->queryContext('1_full_table_scan.sql', ['min_views' => 1000]);
+    }
+
+    public function testASessionReturningQueryPlanJsonIsAnalyzedAndKeepsItsFormatVersion(): void
+    {
+        $pdo = $this->connect();
+        $this->useQueryPlanFormat($pdo);
+        $analyzer = new SqlFileAnalyzer($pdo, new ExplainAnalyzer(), __DIR__ . '/sql');
+
+        $context = $analyzer->queryContext('1_full_table_scan.sql', ['min_views' => 1000]);
+        $result = $analyzer->analyze('1_full_table_scan.sql', ['min_views' => 1000]);
+
+        $this->assertSame('posts', $context->explain['query_block']['table']['table_name']);
+        $this->assertCount(1, $context->warningsWithCode(1003), 'SHOW WARNINGS is still that of the EXPLAIN');
+        $this->assertNotNull($context->optimizerTrace);
+        $this->assertContains('FullTableScan', array_column($result['issues'], 'type'));
+        $this->assertSame('2', (string) $pdo->query('SELECT @@explain_json_format_version')->fetchColumn());
+    }
+
+    public function testAQueryPlanJsonThatCannotBeSwitchedIsReportedByItsTopLevelKeys(): void
+    {
+        $pdo = new HookedPdo($this->connectionSettings(), 'SET SESSION explain_json_format_version = 1', static function (): void {
+            throw new PDOException('refused');
+        });
+        $this->useQueryPlanFormat($pdo);
+
+        $this->expectException(InvalidExplainResult::class);
+        // the keys after "query" depend on the server: 8.4 lists the plan node's, 9.7 and 26.10 "query_plan"
+        $this->expectExceptionMessage('query_block is missing or not an object (explain_json_format_version 1 is required); top-level keys: query, ');
+
+        (new SqlFileAnalyzer($pdo, new ExplainAnalyzer(), __DIR__ . '/sql'))->queryContext('1_full_table_scan.sql', ['min_views' => 1000]);
+    }
+
+    public function testAFailingExplainKeepsTheFormatVersionOfTheSession(): void
+    {
+        $pdo = $this->connect();
+        $this->useQueryPlanFormat($pdo);
+        $this->writeSqlFile('zz_missing_table.sql', 'SELECT * FROM no_such_table');
+
+        try {
+            (new SqlFileAnalyzer($pdo, new ExplainAnalyzer(), $this->outputDir))->queryContext('zz_missing_table.sql', []);
+            $this->fail('EXPLAIN on a missing table must throw');
+        } catch (PDOException $e) {
+            $this->assertStringContainsString('no_such_table', $e->getMessage());
+        }
+
+        $this->assertSame('2', (string) $pdo->query('SELECT @@explain_json_format_version')->fetchColumn());
+    }
+
+    public function testAFailingOptimizerTraceRestoreStillRestoresTheFormatVersion(): void
+    {
+        $pdo = new RestoreFailingPdo($this->connectionSettings());
+        $this->useQueryPlanFormat($pdo);
+
+        try {
+            (new SqlFileAnalyzer($pdo, new ExplainAnalyzer(), __DIR__ . '/sql'))->queryContext('1_full_table_scan.sql', ['min_views' => 1000]);
+            $this->fail('the failed restore of optimizer_trace must throw');
+        } catch (PDOException $e) {
+            $this->assertSame(RestoreFailingPdo::MESSAGE, $e->getMessage());
+        }
+
+        $this->assertSame('2', (string) $pdo->query('SELECT @@explain_json_format_version')->fetchColumn());
+    }
+
+    private function useQueryPlanFormat(PDO $pdo): void
+    {
+        if ($pdo->query("SHOW SESSION VARIABLES LIKE 'explain_json_format_version'")->fetch() === false) {
+            $this->markTestSkipped('The server has no explain_json_format_version');
+        }
+
+        $pdo->exec('SET SESSION explain_json_format_version = 2');
     }
 
     public function testTheNoOptimizerPassFailureWinsOverAFailingSettingsRestore(): void

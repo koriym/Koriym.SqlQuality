@@ -25,6 +25,7 @@ use function array_values;
 use function count;
 use function file_exists;
 use function file_get_contents;
+use function implode;
 use function is_array;
 use function is_file;
 use function is_string;
@@ -33,6 +34,7 @@ use function microtime;
 use function natsort;
 use function scandir;
 use function sort;
+use function sprintf;
 use function str_ends_with;
 use function strrpos;
 use function substr;
@@ -53,6 +55,7 @@ use function var_export;
 final class SqlFileAnalyzer
 {
     private const TRIAL_COUNT = 10;
+    private const QUERY_BLOCK_FORMAT_VERSION = 1;
     private readonly OptimizerSettingsInterface $optimizerSettings;
     private readonly ReadOnlySession $readOnlySession;
     private readonly ParameterBinder $binder;
@@ -310,12 +313,13 @@ final class SqlFileAnalyzer
         }
 
         $interpolatedSql = $this->binder->bind($sql, $params, $quoteRules ?? new QuoteRules());
+        $savedJsonVersion = $this->selectQueryBlockFormat();
         $savedTrace = $withOptimizerTrace ? $this->enableOptimizerTrace() : null;
         $original = null;
         try {
             $explain = $this->executeExplain($interpolatedSql);
             // SHOW WARNINGS covers the last statement only and, unlike any SELECT, leaves the optimizer trace in place;
-            // EXPLAIN ANALYZE and the schema lookups would replace both
+            // EXPLAIN ANALYZE, the schema lookups and the restoring SETs would replace both
             $warnings = $this->getWarnings();
             $optimizerTrace = $savedTrace === null ? null : $this->readOptimizerTrace($explain);
         } catch (Throwable $e) {
@@ -323,16 +327,12 @@ final class SqlFileAnalyzer
 
             throw $e;
         } finally {
-            if ($savedTrace !== null) {
-                try {
-                    if ($this->pdo->exec("SET optimizer_trace = '{$savedTrace}'") === false) {
-                        throw new RuntimeException('Failed to restore optimizer_trace');
-                    }
-                } catch (Throwable $restoreError) {
-                    // A failed restore must not mask the exception the EXPLAIN threw.
-                    if ($original === null) {
-                        throw $restoreError;
-                    }
+            try {
+                $this->restoreSession($savedTrace, $savedJsonVersion);
+            } catch (Throwable $restoreError) {
+                // A failed restore must not mask the exception the EXPLAIN threw.
+                if ($original === null) {
+                    throw $restoreError;
                 }
             }
         }
@@ -341,6 +341,69 @@ final class SqlFileAnalyzer
         $schema = $this->schemaReader->forSql($sql, $quoteRules ?? new QuoteRules());
 
         return new QueryContext($interpolatedSql, $explain, $explainAnalyze, $warnings, $schema, $optimizerTrace, $quoteRules ?? new QuoteRules());
+    }
+
+    /**
+     * Makes EXPLAIN FORMAT=JSON return the query_block layout the detectors read; version 2 has no query_block.
+     *
+     * @return int|null the explain_json_format_version to restore, null when the session was left as it is
+     */
+    private function selectQueryBlockFormat(): int|null
+    {
+        try {
+            // SHOW ... LIKE returns no row on a server without the variable, where @@name would be an error
+            $stmt = $this->pdo->query("SHOW SESSION VARIABLES LIKE 'explain_json_format_version'");
+            if ($stmt === false) {
+                return null;
+            }
+
+            /** @var list<array{0: string, 1: string}> $rows */
+            $rows = $stmt->fetchAll(PDO::FETCH_NUM);
+            $saved = $rows === [] ? self::QUERY_BLOCK_FORMAT_VERSION : (int) $rows[0][1];
+            if ($saved === self::QUERY_BLOCK_FORMAT_VERSION) {
+                return null;
+            }
+
+            if ($this->pdo->exec('SET SESSION explain_json_format_version = ' . self::QUERY_BLOCK_FORMAT_VERSION) === false) {
+                return null;
+            }
+        } catch (PDOException) {
+            return null;
+        }
+
+        return $saved;
+    }
+
+    /**
+     * Every variable is attempted; the first failure is thrown afterwards.
+     *
+     * @throws Throwable
+     */
+    private function restoreSession(string|null $savedTrace, int|null $savedJsonVersion): void
+    {
+        $statements = [];
+        if ($savedTrace !== null) {
+            $statements['optimizer_trace'] = "SET optimizer_trace = '{$savedTrace}'";
+        }
+
+        if ($savedJsonVersion !== null) {
+            $statements['explain_json_format_version'] = 'SET SESSION explain_json_format_version = ' . $savedJsonVersion;
+        }
+
+        $failure = null;
+        foreach ($statements as $variable => $statement) {
+            try {
+                if ($this->pdo->exec($statement) === false) {
+                    throw new RuntimeException('Failed to restore ' . $variable);
+                }
+            } catch (Throwable $e) {
+                $failure ??= $e;
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
+        }
     }
 
     /** @return string|null the optimizer_trace value to restore, null when the server has no optimizer trace to enable */
@@ -423,7 +486,11 @@ final class SqlFileAnalyzer
         }
 
         if (! isset($explainJsonData['query_block']) || ! is_array($explainJsonData['query_block'])) {
-            throw new InvalidExplainResult($explainJson);
+            throw new InvalidExplainResult(sprintf(
+                'query_block is missing or not an object (explain_json_format_version %d is required); top-level keys: %s',
+                self::QUERY_BLOCK_FORMAT_VERSION,
+                implode(', ', array_keys($explainJsonData)),
+            ));
         }
 
         /** @var ExplainResult $explainJsonData */
