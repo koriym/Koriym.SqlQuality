@@ -35,7 +35,7 @@ final class FullTableScanDetector implements DetectorInterface
 
     private const TABLE_SCAN_NODE = 'Table scan on ';
 
-    /** MySQL 26.10 appends the partitions read to the scan node of a partitioned table; 8.0 to 9.7 do not */
+    /** MySQL 26.10 appends the partitions read to the scan node of a partitioned table; 8.0 to 9.7 end the node after the table name */
     private const PARTITIONS_SUFFIX = ' over partitions (';
 
     /** The clustered index of an InnoDB table holds its rows, so walking it is a table scan */
@@ -46,6 +46,8 @@ final class FullTableScanDetector implements DetectorInterface
     {
         $findings = [];
         $walker = new ExplainWalker();
+        $queryBlock = $context->explain['query_block'];
+        $outermostSelect = $walker->selectId($queryBlock, []);
         foreach ($context->tableAccesses() as $access) {
             $table = $access['table'];
             $clusteredScan = $this->isFilteredClusteredIndexWalk($table);
@@ -58,9 +60,9 @@ final class FullTableScanDetector implements DetectorInterface
                 $evidence['access_type'] = $table['access_type'];
             }
 
+            $select = $walker->selectId($queryBlock, $access['path']);
             $reason = null;
             if ($this->hasUnusedIndex($table)) {
-                $select = $walker->selectId($context->explain['query_block'], $access['path']);
                 $reason = $this->unusedIndexReason($context->optimizerTraceFor($table['table_name'], $select));
             }
 
@@ -68,7 +70,8 @@ final class FullTableScanDetector implements DetectorInterface
                 $evidence['optimizer_trace'] = $reason;
             }
 
-            $rowsRead = $this->rowsReadUnderLimit($context, $table);
+            // A subquery evaluated while optimizing has no node in EXPLAIN ANALYZE: the scan under the leading Limits is the outermost SELECT's.
+            $rowsRead = $select === $outermostSelect ? $this->rowsReadUnderLimit($context, $table) : null;
             if ($rowsRead !== null) {
                 $evidence['actual_rows'] = $rowsRead;
             }
@@ -83,11 +86,7 @@ final class FullTableScanDetector implements DetectorInterface
         return $findings;
     }
 
-    /**
-     * An UPDATE or DELETE that walks the whole clustered index of the table it writes to test a condition.
-     *
-     * @param ExplainTable $table
-     */
+    /** @param ExplainTable $table */
     private function isFilteredClusteredIndexWalk(array $table): bool
     {
         return (isset($table['update']) || isset($table['delete']))

@@ -372,6 +372,26 @@ final class FullTableScanDetectorTest extends TestCase
         $this->assertArrayNotHasKey('actual_rows', $findings[0]->evidence);
     }
 
+    public function testATableOfASubqueryEvaluatedWhileOptimizingKeepsTheDefaultSeverity(): void
+    {
+        $table = ['table_name' => 'orders', 'access_type' => 'ALL', 'rows_examined_per_scan' => 1000];
+        $context = new QueryContext(
+            sql: 'SELECT * FROM orders WHERE (SELECT MAX(name) FROM orders) IS NOT NULL LIMIT 100',
+            explain: ['query_block' => ['select_id' => 1, 'table' => $table, 'optimized_away_subqueries' => [['query_block' => ['select_id' => 2, 'table' => $table]]]]],
+            explainAnalyze: self::limitOver('rows=10 loops=1'),
+            warnings: [],
+            schema: ['orders' => ['indexes' => []]],
+        );
+
+        $findings = (new FullTableScanDetector())->detect($context);
+
+        $this->assertCount(2, $findings);
+        $this->assertSame('Info', $findings[0]->severity);
+        $this->assertSame(10.0, $findings[0]->evidence['actual_rows']);
+        $this->assertNull($findings[1]->severity);
+        $this->assertArrayNotHasKey('actual_rows', $findings[1]->evidence);
+    }
+
     public function testANeverExecutedScanNodeKeepsTheDefaultSeverity(): void
     {
         $findings = (new FullTableScanDetector())->detect(self::scanContext("-> Limit: 10 row(s)  (cost=102 rows=10) (never executed)\n    -> Table scan on orders  (cost=102 rows=1000) (never executed)\n"));
