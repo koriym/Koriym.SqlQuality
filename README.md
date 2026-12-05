@@ -136,7 +136,8 @@ vendor/bin/sql-quality try-index --sql-file=sql/1_full_table_scan.sql --params=s
 
 `--index` takes a suggestion's `ddl` or the short `posts(view_count, created_at)`. A suggestion for a
 TEXT or BLOB column has no `ddl`; its description shows the short form with a prefix length,
-`posts(content(N))`, and you choose `N` from the data. The index is added
+`posts(content(N))`, and you choose `N` from the data. `try-index` cannot add an index on a JSON or spatial
+column, so a suggestion that names one is a `review` without `ddl`. The index is added
 `INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`, the statement is measured with `use_invisible_indexes=on` in
 this session only, and the index is dropped. The report says whether the plan `used` it and whether it
 was `effective` (used, and the cost fell by `--min-improvement`, default 5%). Exit 0 when effective, 1 when not.

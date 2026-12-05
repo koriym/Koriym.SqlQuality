@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a server whose `EXPLAIN FORMAT=JSON` defaults to format version 2 (MySQL 9.7 and 26.10) every statement failed with `InvalidExplainResult`. The session now selects `explain_json_format_version = 1` for its own statements
 - `try-index` run by a user with ALTER but without INDEX added the trial index and then failed to drop it (`IndexCleanupFailed`), leaving it behind. The index is removed with `ALTER TABLE ... DROP INDEX`, which needs only ALTER; stderr names that statement
 - An index suggestion for a `TEXT` or `BLOB` column carried a `ddl` MySQL rejects (error 1170). It now has no `ddl`, and its description shows the form with a prefix length to pass to `try-index`
+- An index suggestion that named a JSON or spatial column carried a `ddl` `try-index` cannot add (errors 3152, 1252, 1070, 1846). It is now a `review` suggestion without `ddl`
 - `FunctionInvalidatesIndex` was reported for a column the plan looks up by equality through its index (`ref`, `eq_ref` or `const` with the column in `used_key_parts`)
 - In `UPDATE IGNORE posts p ...` and `UPDATE LOW_PRIORITY posts p ...` the modifier was read as the table, so the schema of `posts` was not read and an index suggestion named the alias as the table (`CREATE INDEX idx_p_title ON p (title)`)
 

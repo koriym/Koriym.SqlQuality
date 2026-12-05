@@ -54,6 +54,55 @@ final class IndexSuggestionTest extends TestCase
         $this->assertStringContainsString('posts(status, content(N))', $suggestion['description']);
     }
 
+    public function testIsAReviewWithoutDdlForAJsonColumn(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['meta']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('review', $suggestion['kind']);
+        $this->assertArrayNotHasKey('ddl', $suggestion);
+        $this->assertStringContainsString('a JSON column (meta)', $suggestion['description']);
+    }
+
+    public function testIsAReviewWithoutDdlWhenAJsonColumnIsAmongOthers(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['status', 'meta']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('review', $suggestion['kind']);
+        $this->assertArrayNotHasKey('ddl', $suggestion);
+    }
+
+    /** @dataProvider spatialTypes */
+    public function testIsAReviewWithoutDdlForASpatialColumn(string $spatialType): void
+    {
+        $suggestion = IndexSuggestion::create(self::context($spatialType), 'p', ['shape']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('review', $suggestion['kind']);
+        $this->assertArrayNotHasKey('ddl', $suggestion);
+        $this->assertStringContainsString('a spatial column (shape)', $suggestion['description']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function spatialTypes(): iterable
+    {
+        $types = ['geometry', 'point', 'linestring', 'polygon', 'multipoint', 'multilinestring', 'multipolygon', 'geomcollection'];
+        foreach ($types as $type) {
+            yield $type => [$type];
+        }
+    }
+
+    public function testNamesTheJsonAndTheSpatialColumnWhenBothAreAmongTheColumns(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['content', 'meta', 'shape']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('review', $suggestion['kind']);
+        $this->assertStringContainsString('a JSON column (meta)', $suggestion['description']);
+        $this->assertStringContainsString('a spatial column (shape)', $suggestion['description']);
+    }
+
     public function testReturnsNullWhenAnIndexAlreadyStartsWithTheseColumns(): void
     {
         $this->assertNull(IndexSuggestion::create(self::context(), 'p', ['user_id']));
@@ -64,7 +113,7 @@ final class IndexSuggestionTest extends TestCase
         $this->assertNull(IndexSuggestion::create(self::context(), 'p', []));
     }
 
-    private static function context(): QueryContext
+    private static function context(string $shapeType = 'point'): QueryContext
     {
         return new QueryContext(
             sql: 'SELECT * FROM posts p',
@@ -77,6 +126,8 @@ final class IndexSuggestionTest extends TestCase
                         ['COLUMN_NAME' => 'status', 'DATA_TYPE' => 'varchar', 'COLUMN_KEY' => ''],
                         ['COLUMN_NAME' => 'view_count', 'DATA_TYPE' => 'int', 'COLUMN_KEY' => ''],
                         ['COLUMN_NAME' => 'content', 'DATA_TYPE' => 'TEXT', 'COLUMN_KEY' => ''],
+                        ['COLUMN_NAME' => 'meta', 'DATA_TYPE' => 'json', 'COLUMN_KEY' => ''],
+                        ['COLUMN_NAME' => 'shape', 'DATA_TYPE' => $shapeType, 'COLUMN_KEY' => ''],
                     ],
                     'indexes' => [
                         ['INDEX_NAME' => 'PRIMARY', 'SEQ_IN_INDEX' => 1, 'COLUMN_NAME' => 'id'],

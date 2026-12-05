@@ -82,7 +82,12 @@ issue, list the index for manual review instead of recommending it: the write al
 
 An index suggestion without `suggestion.ddl` is for a TEXT or BLOB column, which needs a prefix length.
 Choose `N` from the data (for example the length at which `COUNT(DISTINCT LEFT(col, N))` stops growing),
-then pass the short form from the description, `--index="table(col(N))"`.
+then pass the short form from the description, `--index="table(col(N))"`. Exit 2 with error 1071
+(`Specified key was too long`) is a column too long to index whole, such as a long VARCHAR: it needs a
+prefix length too.
+
+A suggestion that names a JSON or spatial column is a `review` without `ddl`: `try-index` cannot add an
+index on such a column. List it for manual review.
 
 ### 3. Verify
 
