@@ -78,6 +78,36 @@ final class QueryContextTest extends TestCase
         $this->assertSame(['u' => 'users', 'p' => 'posts'], $context->aliases());
     }
 
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function dollarSignNameProvider(): iterable
+    {
+        yield 'a table starting with a modifier word' => ['UPDATE ignore$archive SET view_count = 0', ['ignore$archive' => 'ignore$archive']];
+        yield 'a table with an alias' => ["SELECT * FROM posts\$2024 p WHERE p.title = 'abc'", ['p' => 'posts$2024']];
+        yield 'a schema and a table' => ['SELECT * FROM app$db.posts$2024', ['posts$2024' => 'app$db.posts$2024']];
+        yield 'an alias starting with a keyword' => ['SELECT * FROM posts order$1 JOIN users u$1 ON u$1.id = order$1.user_id', ['order$1' => 'posts', 'u$1' => 'users']];
+        yield 'a keyword after a table' => ['SELECT * FROM posts$2024 WHERE id = 1', ['posts$2024' => 'posts$2024']];
+        yield 'a column ending with a keyword' => ['SELECT total$from t FROM posts', ['posts' => 'posts']];
+    }
+
+    /**
+     * @param array<string, string> $aliases
+     *
+     * @dataProvider dollarSignNameProvider
+     */
+    public function testANameContainingADollarSignIsReadInFull(string $sql, array $aliases): void
+    {
+        $context = new QueryContext($sql, ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertSame($aliases, $context->aliases());
+    }
+
+    public function testASchemaNamedAsAnUpdateModifierIsReadAfterFromAndJoin(): void
+    {
+        $context = new QueryContext('SELECT * FROM ignore.posts p JOIN low_priority.users u ON u.id = p.user_id', ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertSame(['p' => 'ignore.posts', 'u' => 'low_priority.users'], $context->aliases());
+    }
+
     public function testAliasesExcludeDerivedTables(): void
     {
         $aliases = Fixture::load('22_excessive_derived_tables.sql')->aliases();
@@ -86,6 +116,31 @@ final class QueryContextTest extends TestCase
         $this->assertArrayNotHasKey('o', $aliases);
         $this->assertArrayNotHasKey('u', $aliases);
         $this->assertArrayNotHasKey('p', $aliases);
+    }
+
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function updateModifierProvider(): iterable
+    {
+        yield 'IGNORE' => ["UPDATE IGNORE posts SET view_count = 0 WHERE title = 'abc'", ['posts' => 'posts']];
+        yield 'LOW_PRIORITY' => ["UPDATE LOW_PRIORITY posts SET view_count = 0 WHERE title = 'abc'", ['posts' => 'posts']];
+        yield 'both' => ["UPDATE LOW_PRIORITY IGNORE posts SET view_count = 0 WHERE title = 'abc'", ['posts' => 'posts']];
+        yield 'with an alias and a join' => ['UPDATE IGNORE posts p JOIN users u ON u.id = p.user_id SET p.view_count = 0', ['p' => 'posts', 'u' => 'users']];
+        yield 'before a derived table' => ['UPDATE IGNORE (SELECT id FROM users) t JOIN posts p ON p.user_id = t.id SET p.view_count = 0', ['users' => 'users', 'p' => 'posts']];
+        yield 'a table whose name starts with a modifier' => ['UPDATE ignored_users SET view_count = 0', ['ignored_users' => 'ignored_users']];
+        yield 'a schema named as a modifier' => ['UPDATE ignore.posts SET view_count = 0', ['posts' => 'ignore.posts']];
+        yield 'a modifier before a schema named as one' => ['UPDATE IGNORE low_priority.posts p SET p.view_count = 0', ['p' => 'low_priority.posts']];
+    }
+
+    /**
+     * @param array<string, string> $aliases
+     *
+     * @dataProvider updateModifierProvider
+     */
+    public function testAliasesSkipTheModifiersOfUpdate(string $sql, array $aliases): void
+    {
+        $context = new QueryContext($sql, ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertSame($aliases, $context->aliases());
     }
 
     public function testSchemaForResolvesAliasOrTableName(): void

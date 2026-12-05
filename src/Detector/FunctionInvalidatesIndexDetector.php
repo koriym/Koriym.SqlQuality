@@ -16,11 +16,13 @@ use function str_contains;
 
 /**
  * @psalm-import-type ConditionColumnMatch from ConditionColumns
+ * @psalm-import-type ExplainTable from Types
  * @psalm-import-type Suggestion from Types
  */
 final class FunctionInvalidatesIndexDetector implements DetectorInterface
 {
     private const QUOTED_LITERAL = "/^'[^']*'$/";
+    private const EQUALITY_ACCESS = ['ref', 'ref_or_null', 'eq_ref', 'const'];
 
     #[Override]
     public function detect(QueryContext $context): array
@@ -34,7 +36,7 @@ final class FunctionInvalidatesIndexDetector implements DetectorInterface
             $condition = $table['attached_condition'];
             $reported = [];
             foreach (ConditionColumns::inAnyBranch($condition, $table['table_name'])['functionWrapped'] as $match) {
-                if (isset($reported[$match['column']])) {
+                if (isset($reported[$match['column']]) || $this->isLookedUpByEquality($table, $match['column'])) {
                     continue;
                 }
 
@@ -58,6 +60,12 @@ final class FunctionInvalidatesIndexDetector implements DetectorInterface
         }
 
         return $findings;
+    }
+
+    /** @param ExplainTable $table */
+    private function isLookedUpByEquality(array $table, string $column): bool
+    {
+        return in_array($table['access_type'], self::EQUALITY_ACCESS, true) && in_array($column, $table['used_key_parts'] ?? [], true);
     }
 
     /** @return list<string> */

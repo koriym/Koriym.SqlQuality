@@ -25,11 +25,15 @@ use const PREG_SET_ORDER;
 final class TableReferences
 {
     private const KEYWORDS = 'WHERE|ON|SET|JOIN|LEFT|RIGHT|INNER|OUTER|CROSS|NATURAL|STRAIGHT_JOIN|USING|GROUP|ORDER|LIMIT|HAVING|UNION|WINDOW|FOR|LOCK|INTO|PARTITION|USE|IGNORE|FORCE';
-    private const TABLE = '(?:`?\w+`?\s*\.\s*)?`?\w+`?';
-    private const ALIAS = '(?:\s+(?:AS\s+)?(?!(?:' . self::KEYWORDS . ')\b)`?\w+`?)?';
+    private const NAME = '[\w$]+';
+    private const TABLE = '(?:`?' . self::NAME . '`?\s*\.\s*)?`?' . self::NAME . '`?';
+    private const ALIAS = '(?:\s+(?:AS\s+)?(?!(?:' . self::KEYWORDS . ')(?![\w$]))`?' . self::NAME . '`?)?';
     private const REFERENCE = self::TABLE . self::ALIAS;
-    private const LIST = '/\b(?:FROM|JOIN|UPDATE)\s+(' . self::REFERENCE . '(?:\s*,\s*' . self::REFERENCE . ')*)/i';
-    private const ITEM = '/^(?:`?(\w+)`?\s*\.\s*)?`?(\w+)`?(?:\s+(?:AS\s+)?`?(\w+)`?)?$/i';
+
+    /** A modifier word directly followed by a name character or a period is a name: "ignored_users", "ignore.posts" */
+    private const UPDATE_MODIFIER = '(?:LOW_PRIORITY|IGNORE)(?![\w$.])';
+    private const LIST = '/(?<![\w$])(?:FROM|JOIN|UPDATE(?:\s+' . self::UPDATE_MODIFIER . ')*)\s+(?!' . self::UPDATE_MODIFIER . ')(' . self::REFERENCE . '(?:\s*,\s*' . self::REFERENCE . ')*)/i';
+    private const ITEM = '/^(?:`?(' . self::NAME . ')`?\s*\.\s*)?`?(' . self::NAME . ')`?(?:\s+(?:AS\s+)?`?(' . self::NAME . ')`?)?$/i';
 
     /**
      * @param string     $sqlWithoutComments the statement with comments already stripped, quote-aware

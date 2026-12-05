@@ -18,9 +18,125 @@ final class IndexSuggestionTest extends TestCase
         $this->assertSame('CREATE INDEX idx_posts_status_created_at ON posts (status, created_at)', $suggestion['ddl']);
     }
 
+    public function testNamesAPlainIndexForOneColumn(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['view_count']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('Add an index on view_count', $suggestion['description']);
+        $this->assertSame('CREATE INDEX idx_posts_view_count ON posts (view_count)', $suggestion['ddl']);
+    }
+
+    public function testNamesACompositeIndexForSeveralColumns(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['status', 'created_at']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('Add a composite index covering status, created_at', $suggestion['description']);
+    }
+
+    /** @dataProvider prefixLengthTypes */
+    public function testOmitsTheDdlForATextOrBlobColumn(string $type): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(contentType: $type), 'p', ['content']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('index', $suggestion['kind']);
+        $this->assertArrayNotHasKey('ddl', $suggestion);
+        $this->assertStringContainsString('posts(content(N))', $suggestion['description']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function prefixLengthTypes(): iterable
+    {
+        foreach (['tinytext', 'text', 'mediumtext', 'longtext', 'tinyblob', 'blob', 'mediumblob', 'longblob'] as $type) {
+            yield $type => [$type];
+        }
+    }
+
+    public function testNamesTheQualifiedTableInTheShortFormForATextColumn(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(table: 'reporting.posts'), 'p', ['content']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertStringContainsString('try-index --index="reporting.posts(content(N))"', $suggestion['description']);
+    }
+
+    public function testOmitsTheDdlWhenATextColumnIsAmongOthers(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['status', 'content']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertArrayNotHasKey('ddl', $suggestion);
+        $this->assertStringContainsString('posts(status, content(N))', $suggestion['description']);
+    }
+
+    public function testIsAReviewWithoutDdlForAJsonColumn(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['meta']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('review', $suggestion['kind']);
+        $this->assertArrayNotHasKey('ddl', $suggestion);
+        $this->assertStringContainsString('a JSON column (meta)', $suggestion['description']);
+    }
+
+    public function testIsAReviewWithoutDdlWhenAJsonColumnIsAmongOthers(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['status', 'meta']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('review', $suggestion['kind']);
+        $this->assertArrayNotHasKey('ddl', $suggestion);
+    }
+
+    /** @dataProvider spatialTypes */
+    public function testIsAReviewWithoutDdlForASpatialColumn(string $spatialType): void
+    {
+        $suggestion = IndexSuggestion::create(self::context($spatialType), 'p', ['shape']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('review', $suggestion['kind']);
+        $this->assertArrayNotHasKey('ddl', $suggestion);
+        $this->assertStringContainsString('a spatial column (shape)', $suggestion['description']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function spatialTypes(): iterable
+    {
+        $types = ['geometry', 'point', 'linestring', 'polygon', 'multipoint', 'multilinestring', 'multipolygon', 'geomcollection'];
+        foreach ($types as $type) {
+            yield $type => [$type];
+        }
+    }
+
+    public function testNamesTheJsonAndTheSpatialColumnWhenBothAreAmongTheColumns(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['content', 'meta', 'shape']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('review', $suggestion['kind']);
+        $this->assertStringContainsString('a JSON column (meta)', $suggestion['description']);
+        $this->assertStringContainsString('a spatial column (shape)', $suggestion['description']);
+    }
+
     public function testReturnsNullWhenAnIndexAlreadyStartsWithTheseColumns(): void
     {
         $this->assertNull(IndexSuggestion::create(self::context(), 'p', ['user_id']));
+    }
+
+    public function testNamesAColumnOnceWhenItIsRepeated(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(), 'p', ['status', 'created_at', 'status']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame('Add a composite index covering status, created_at', $suggestion['description']);
+        $this->assertSame('CREATE INDEX idx_posts_status_created_at ON posts (status, created_at)', $suggestion['ddl']);
+    }
+
+    public function testReturnsNullWhenAnIndexCoversTheColumnsOnceRepeatsAreDropped(): void
+    {
+        $this->assertNull(IndexSuggestion::create(self::context(), 'p', ['user_id', 'user_id']));
     }
 
     public function testReturnsNullForEmptyColumns(): void
@@ -28,15 +144,22 @@ final class IndexSuggestionTest extends TestCase
         $this->assertNull(IndexSuggestion::create(self::context(), 'p', []));
     }
 
-    private static function context(): QueryContext
+    private static function context(string $shapeType = 'point', string $table = 'posts', string $contentType = 'TEXT'): QueryContext
     {
         return new QueryContext(
-            sql: 'SELECT * FROM posts p',
+            sql: 'SELECT * FROM ' . $table . ' p',
             explain: ['query_block' => [], 'analyze_result' => []],
             explainAnalyze: null,
             warnings: [],
             schema: [
-                'posts' => [
+                $table => [
+                    'columns' => [
+                        ['COLUMN_NAME' => 'status', 'DATA_TYPE' => 'varchar', 'COLUMN_KEY' => ''],
+                        ['COLUMN_NAME' => 'view_count', 'DATA_TYPE' => 'int', 'COLUMN_KEY' => ''],
+                        ['COLUMN_NAME' => 'content', 'DATA_TYPE' => $contentType, 'COLUMN_KEY' => ''],
+                        ['COLUMN_NAME' => 'meta', 'DATA_TYPE' => 'json', 'COLUMN_KEY' => ''],
+                        ['COLUMN_NAME' => 'shape', 'DATA_TYPE' => $shapeType, 'COLUMN_KEY' => ''],
+                    ],
                     'indexes' => [
                         ['INDEX_NAME' => 'PRIMARY', 'SEQ_IN_INDEX' => 1, 'COLUMN_NAME' => 'id'],
                         ['INDEX_NAME' => 'idx_posts_user_id', 'SEQ_IN_INDEX' => 1, 'COLUMN_NAME' => 'user_id'],

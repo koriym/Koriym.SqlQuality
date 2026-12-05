@@ -249,6 +249,24 @@ final class SqlSafetyClassifierTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function notExplainableReasonProvider(): iterable
+    {
+        yield 'stacked statements' => ['SELECT 1; SELECT 2', 'stacked SQL statements are not allowed'];
+        yield 'DDL' => ['CREATE TABLE t (id INT)', 'DDL statement is not explainable'];
+        yield 'an unsafe statement' => ['SET @a = 1', 'unsafe statement is not explainable'];
+        yield 'any other statement' => ['SHOW TABLES', 'statement is not explainable'];
+    }
+
+    /** @dataProvider notExplainableReasonProvider */
+    public function testANotExplainableStatementCarriesItsReason(string $sql, string $reason): void
+    {
+        $result = $this->classifier->classify($sql);
+
+        $this->assertFalse($result['is_explainable']);
+        $this->assertSame($reason, $result['reason']);
+    }
+
     public function testCallStatementIsUnsafeAndNotExplainable(): void
     {
         $result = $this->classifier->classify('CALL recalc_totals()');

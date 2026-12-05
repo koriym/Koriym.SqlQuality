@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Koriym\SqlQuality;
 
 use function array_column;
+use function array_keys;
+use function array_map;
 use function array_merge;
 use function copy;
 use function dirname;
@@ -17,10 +19,13 @@ use function is_dir;
 use function json_decode;
 use function json_encode;
 use function mkdir;
+use function preg_match;
 use function proc_close;
 use function proc_open;
 use function rmdir;
+use function str_replace;
 use function stream_get_contents;
+use function substr_count;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -178,6 +183,139 @@ final class CliTest extends MySqlTestCase
         $this->assertStringContainsString('--sql-dir', $stderr);
     }
 
+    public function testAnalyzeOfADirectoryWithoutSqlFilesExitsWithTwoAndNamesIt(): void
+    {
+        $this->connect();
+        mkdir($this->workDir . '/empty');
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/empty']);
+
+        $this->assertSame(2, $exitCode);
+        $this->assertSame('', $stdout);
+        $this->assertStringContainsString($this->workDir . '/empty', $stderr);
+        $this->assertStringContainsString('No *.sql file', $stderr);
+    }
+
+    public function testAnalyzeIgnoresSqlFilesInSubdirectories(): void
+    {
+        $this->connect();
+        mkdir($this->workDir . '/nested');
+        mkdir($this->workDir . '/nested/sub');
+        file_put_contents($this->workDir . '/nested/sub/2_plain.sql', 'SELECT id FROM users WHERE id = 1');
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/nested']);
+        unlink($this->workDir . '/nested/sub/2_plain.sql');
+        rmdir($this->workDir . '/nested/sub');
+
+        $this->assertSame(2, $exitCode);
+        $this->assertSame('', $stdout);
+        $this->assertStringContainsString('No *.sql file', $stderr);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public function paramsNamingAFileInASubdirectoryProvider(): array
+    {
+        return [
+            'json' => ['params.json', '{"sub/q.sql": {}}'],
+            'php' => ['params.php', "<?php\nreturn ['sub/q.sql' => []];\n"],
+        ];
+    }
+
+    /** @dataProvider paramsNamingAFileInASubdirectoryProvider */
+    public function testAnalyzeReadsAFileNamedOnlyByTheParamsWhenTheDirectoryHasNoSqlFile(string $paramsFile, string $contents): void
+    {
+        $this->connect();
+        mkdir($this->workDir . '/nested');
+        mkdir($this->workDir . '/nested/sub');
+        file_put_contents($this->workDir . '/nested/sub/q.sql', 'SELECT id FROM users WHERE id = 1');
+        file_put_contents($this->workDir . '/' . $paramsFile, $contents);
+
+        [$exitCode, $stdout] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/nested', '--params=' . $this->workDir . '/' . $paramsFile]);
+        unlink($this->workDir . '/nested/sub/q.sql');
+        rmdir($this->workDir . '/nested/sub');
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame(['sub/q.sql'], array_keys(json_decode($stdout, true)['queries']));
+    }
+
+    public function testAnalyzeOfAMissingFileNamedOnlyByTheParamsExitsWithTwoAndListsItAsSkipped(): void
+    {
+        $this->connect();
+        mkdir($this->workDir . '/empty');
+        file_put_contents($this->workDir . '/params.json', '{"missing.sql": {}}');
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/empty', '--params=' . $this->workDir . '/params.json']);
+
+        $this->assertSame(2, $exitCode);
+        $this->assertSame(['missing.sql'], array_keys(json_decode($stdout, true)['skipped']));
+        $this->assertStringContainsString('No statement was analyzed', $stderr);
+    }
+
+    public function testAnalyzeWithAReportThatCannotBeEncodedPrintsOnlyTheEncodingError(): void
+    {
+        $this->connect();
+        file_put_contents($this->workDir . '/bad_name.php', "<?php\nreturn [\"bad\\xff.sql\" => []];\n");
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/sql', '--params=' . $this->workDir . '/bad_name.php']);
+
+        $this->assertSame(2, $exitCode);
+        $this->assertSame('', $stdout);
+        $this->assertSame(1, substr_count($stderr, 'Error:'));
+        $this->assertStringContainsString('could not be encoded as JSON', $stderr);
+    }
+
+    /** @return array<string, list<list<string>>> */
+    public function everyFileSkippedProvider(): array
+    {
+        return [
+            'plain' => [[]],
+            'fail-on' => [['--fail-on=critical']],
+            'baseline' => [['--baseline=BASELINE']],
+        ];
+    }
+
+    /**
+     * @param list<string> $args
+     *
+     * @dataProvider everyFileSkippedProvider
+     */
+    public function testAnalyzeThatSkipsEveryFileExitsWithTwoAndStillPrintsTheReport(array $args): void
+    {
+        $this->connect();
+        file_put_contents($this->workDir . '/baseline.json', (string) json_encode(['summary' => [], 'queries' => [], 'skipped' => []]));
+        $args = array_map(fn (string $arg): string => str_replace('BASELINE', $this->workDir . '/baseline.json', $arg), $args);
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(array_merge(['analyze', '--sql-dir=' . $this->workDir . '/sql'], $args));
+
+        $report = json_decode($stdout, true);
+        $this->assertSame(2, $exitCode);
+        $this->assertSame(['1_full_table_scan.sql'], array_keys($report['skipped']));
+        $this->assertStringContainsString('Error: No statement was analyzed: 1 file(s) skipped', $stderr);
+    }
+
+    /** @return array<string, array{string, int}> */
+    public static function analyzedBesideASkippedFileProvider(): array
+    {
+        return [
+            'no issue' => ['SELECT id FROM users WHERE id = 1', 0],
+            'a critical issue' => ['SELECT * FROM posts WHERE view_count > 9900', 1],
+        ];
+    }
+
+    /** @dataProvider analyzedBesideASkippedFileProvider */
+    public function testAnalyzeThatSkipsSomeFilesKeepsTheExitCodeOfTheAnalyzedOnes(string $sql, int $expectedExitCode): void
+    {
+        $this->connect();
+        file_put_contents($this->workDir . '/sql/2_analyzed.sql', $sql);
+
+        [$exitCode, $stdout, $stderr] = $this->runCli(['analyze', '--sql-dir=' . $this->workDir . '/sql', '--fail-on=critical']);
+
+        $report = json_decode($stdout, true);
+        $this->assertSame($expectedExitCode, $exitCode);
+        $this->assertSame(['1_full_table_scan.sql'], array_keys($report['skipped']));
+        $this->assertSame('', $stderr);
+    }
+
     public function testUnknownFailOnLevelExitsWithTwo(): void
     {
         [$exitCode, $stdout, $stderr] = $this->analyze(['--fail-on=bogus']);
@@ -308,8 +446,7 @@ final class CliTest extends MySqlTestCase
 
         $this->assertSame(2, $exitCode);
         $this->assertSame('', $stdout);
-        $this->assertStringContainsString('NotExplainable: DDL statement is not explainable in WD mode', $stderr);
-        $this->assertStringNotContainsString('CREATE TABLE', $stderr);
+        $this->assertSame("Error: NotExplainable: DDL statement is not explainable\n", $stderr);
     }
 
     public function testExplainOfMissingTableExitsWithTwoAndReportsPdoException(): void
@@ -411,7 +548,7 @@ final class CliTest extends MySqlTestCase
             '--index=posts(view_count)',
         ]);
 
-        $this->assertStringContainsString('if this run is interrupted, remove it with: DROP INDEX `sqlq_trial_posts_view_count` ON `posts`', $stderr);
+        $this->assertStringContainsString('if this run is interrupted, remove it with: ALTER TABLE `posts` DROP INDEX `sqlq_trial_posts_view_count`', $stderr);
         $this->assertSame(0, $exitCode);
         $report = json_decode($stdout, true);
         $this->assertTrue($report['used']);
@@ -435,6 +572,23 @@ final class CliTest extends MySqlTestCase
         $report = json_decode($stdout, true);
         $this->assertSame(1, $exitCode);
         $this->assertFalse($report['effective']);
+    }
+
+    public function testTryIndexAcceptsTheShortFormASuggestionShowsForATextColumn(): void
+    {
+        $pdo = $this->connect();
+        $database = $pdo->query('SELECT DATABASE()')->fetchColumn();
+        $this->assertIsString($database);
+        $sql = "SELECT * FROM {$database}.posts p WHERE p.content = 'x'";
+
+        [, $stdout] = $this->runCli(['explain', '--sql=' . $sql]);
+        $description = json_decode($stdout, true)['issues'][0]['suggestion']['description'];
+        $this->assertSame(1, preg_match('/try-index --index="([^"]+)"/', $description, $shortForm));
+
+        [$exitCode, $stdout] = $this->runCli(['try-index', '--sql=' . $sql, '--index=' . str_replace('(N)', '(10)', $shortForm[1])]);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertTrue(json_decode($stdout, true)['used']);
     }
 
     public function testTryIndexRejectsAValueForKeepAndANegativeMinImprovement(): void

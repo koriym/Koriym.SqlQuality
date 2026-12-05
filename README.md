@@ -48,15 +48,17 @@ stdout carries the JSON report and nothing else; errors go to stderr.
 vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --fail-on=critical
 ```
 
-Analyzes every `*.sql` file in the directory. `--params` maps a file name to its parameters
-(a `.json` file, or a PHP file returning the same array); a file without an entry runs without
-parameters, and one whose `:name` placeholders are not covered is listed in `skipped` as
-`UnboundParameter: name, ...`.
+Analyzes every `*.sql` file in the directory, and every file `--params` names. `--params` maps a
+file name to its parameters (a `.json` file, or a PHP file returning the same array); a file without
+an entry runs without parameters, and one whose `:name` placeholders are not covered is listed in
+`skipped` as `UnboundParameter: name, ...`. The command exits 2 when the directory holds no `*.sql`
+file and `--params` names none (nothing on stdout), and when no statement was analyzed because every
+file was skipped (the report is still printed).
 
 ```json
 {
-  "1_full_table_scan.sql": {"min_views": 1000},
-  "15_listed_parameters.sql": {"names": ["Alice", "Bob"]}
+  "1_full_table_scan.sql": {"min_views": 9900},
+  "15_listed_parameters.sql": {"listed_params": ["User 1", "User 10"]}
 }
 ```
 
@@ -72,7 +74,7 @@ vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --baselin
 ### explain
 
 ```bash
-vendor/bin/sql-quality explain --sql-file=sql/1_full_table_scan.sql --params='{"min_views":1000}'
+vendor/bin/sql-quality explain --sql-file=sql/1_full_table_scan.sql --params='{"min_views":9900}'
 vendor/bin/sql-quality explain --sql="SELECT * FROM posts WHERE user_id = :id" --params='{"id":1}'
 echo "SELECT * FROM posts" | vendor/bin/sql-quality explain --sql-file=-
 ```
@@ -84,7 +86,7 @@ optimizer trace.
 ```json
 {
   "file": "1_full_table_scan.sql",
-  "sql": "SELECT * FROM posts WHERE view_count > 1000",
+  "sql": "SELECT * FROM posts WHERE view_count > 9900",
   "executed": true,
   "skipped_reason": null,
   "cost": 503.45,
@@ -97,8 +99,8 @@ optimizer trace.
       "documentation": "https://koriym.github.io/Koriym.SqlQuality/issues/FullTableScan",
       "severity": "Critical",
       "confidence": 0.95,
-      "evidence": {"table_name": "posts", "rows_examined_per_scan": 4952, "filtered": "33.33", "attached_condition": "(`test`.`posts`.`view_count` > 1000)"},
-      "suggestion": {"kind": "index", "description": "Add a composite index covering view_count", "ddl": "CREATE INDEX idx_posts_view_count ON posts (view_count)"}
+      "evidence": {"table_name": "posts", "rows_examined_per_scan": 4952, "filtered": "33.33", "attached_condition": "(`test`.`posts`.`view_count` > 9900)"},
+      "suggestion": {"kind": "index", "description": "Add an index on view_count", "ddl": "CREATE INDEX idx_posts_view_count ON posts (view_count)"}
     }
   ],
   "optimizer_impact": {"cost_without_optimizer": 503.45, "cost_reduction_percent": 0, "hidden_issues": []}
@@ -133,10 +135,17 @@ vendor/bin/sql-quality try-index --sql-file=sql/1_full_table_scan.sql --params=s
   --index="CREATE INDEX idx_posts_view_count ON posts (view_count)"
 ```
 
-`--index` takes a suggestion's `ddl` or the short `posts(view_count, created_at)`. The index is added
+`--index` takes a suggestion's `ddl` or the short `posts(view_count, created_at)`. A suggestion for a
+TEXT or BLOB column has no `ddl`; its description shows the short form with a prefix length,
+`posts(content(N))`, and you choose `N` from the data. `try-index` cannot add an index on a JSON or spatial
+column, so a suggestion that names one is a `review` without `ddl`. The index is added
 `INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`, the statement is measured with `use_invisible_indexes=on` in
 this session only, and the index is dropped. The report says whether the plan `used` it and whether it
 was `effective` (used, and the cost fell by `--min-improvement`, default 5%). Exit 0 when effective, 1 when not.
+When the plan of an `UPDATE` or `DELETE` reports no `query_cost` (a single-table statement with a plain
+`WHERE` reports none), `cost_change_percent` is 0: with the default `--min-improvement`, `effective` is
+false and the command exits 1 even when the plan used the index, and `--keep` drops it. Read `used` and
+`issues.resolved`, and weigh what the index costs on writes yourself.
 
 `--keep` keeps an effective index and makes it visible; an ineffective one is dropped either way.
 Building an index reads the whole table and needs the ALTER privilege: run it against a development
@@ -145,8 +154,8 @@ database.
 - The ALTER and the DROP wait for a metadata lock behind open transactions on the table, and other
   statements queue behind that wait, so the session's `lock_wait_timeout` is lowered to 10 seconds:
   a busy table makes the trial fail (exit 2) instead of stalling it.
-- Before the index is added, stderr names the `DROP INDEX` statement that removes it. A run killed
-  mid-trial can leave the `INVISIBLE` index behind; run that statement, or look for
+- Before the index is added, stderr names the `ALTER TABLE ... DROP INDEX` statement that removes it.
+  A run killed mid-trial can leave the `INVISIBLE` index behind; run that statement, or look for
   `sqlq_trial_%` / your index name in `information_schema.statistics`.
 - A table of another schema (`reporting.posts(view_count)`) is refused: connect to that schema with
   `--dsn` and name the table alone. A table qualified with the connection's own database, as a
@@ -161,7 +170,7 @@ database.
 |------|---------|
 | `0` | The check passed |
 | `1` | An issue reached `--fail-on`, a rewrite is not equivalent, or an index is not effective |
-| `2` | The command could not run: usage, connection, parameters, or a statement MySQL rejects. stderr names the exception, e.g. `UnboundParameter: target_date` |
+| `2` | The command could not run: usage, connection, parameters, or a statement MySQL rejects; `analyze` also exits 2 when it has no file to analyze or analyzes none. stderr names the exception, e.g. `UnboundParameter: target_date`; the exception of a file `analyze` skipped is in the report's `skipped` |
 
 ### JSON Schema
 
@@ -192,7 +201,7 @@ use Koriym\SqlQuality\JsonReportGenerator;
 use Koriym\SqlQuality\SqlFileAnalyzer;
 
 $analyzer = new SqlFileAnalyzer($pdo, sqlDir: __DIR__ . '/sql');
-$run = $analyzer->analyzeDirectory(['1_full_table_scan.sql' => ['min_views' => 1000]]);
+$run = $analyzer->analyzeDirectory(['1_full_table_scan.sql' => ['min_views' => 9900]]);
 $report = (new JsonReportGenerator())->generate($run);
 
 $result = $analyzer->analyzeSql('SELECT * FROM posts WHERE user_id = :id', ['id' => 1]);

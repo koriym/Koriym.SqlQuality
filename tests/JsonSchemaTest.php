@@ -191,34 +191,8 @@ final class JsonSchemaTest extends MySqlTestCase
         unlink($paramsFile);
         rmdir($sqlDir);
 
-        $this->assertSame(0, $exitCode);
+        $this->assertSame(2, $exitCode);
         $this->assertIsObject(json_decode($stdout)->queries, 'queries must serialize as {} when every file is skipped, not []');
-        $this->assertValidJsonAgainstSchema($stdout, 'analyze-report.schema.json');
-    }
-
-    public function testAnalyzeCliOutputOverEmptyDirectoryValidatesAgainstSchema(): void
-    {
-        $this->connect();
-
-        $sqlDir = sys_get_temp_dir() . '/' . uniqid('sqlquality_empty_dir_', true);
-        mkdir($sqlDir);
-
-        $paramsFile = sys_get_temp_dir() . '/' . uniqid('sqlquality_empty_dir_params_', true) . '.php';
-        file_put_contents($paramsFile, "<?php\nreturn [];\n");
-
-        [$exitCode, $stdout] = $this->runCli([
-            'analyze',
-            '--sql-dir=' . $sqlDir,
-            '--params=' . $paramsFile,
-        ]);
-
-        unlink($paramsFile);
-        rmdir($sqlDir);
-
-        $this->assertSame(0, $exitCode);
-        $decoded = json_decode($stdout);
-        $this->assertIsObject($decoded->queries, 'queries must serialize as {} over an empty sql-dir, not []');
-        $this->assertIsObject($decoded->skipped, 'skipped must serialize as {} over an empty sql-dir, not []');
         $this->assertValidJsonAgainstSchema($stdout, 'analyze-report.schema.json');
     }
 

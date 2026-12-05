@@ -121,7 +121,7 @@ final class IndexDefinition
 
     public function dropStatement(): string
     {
-        return sprintf('DROP INDEX `%s` ON `%s`', $this->name, $this->table);
+        return sprintf('ALTER TABLE `%s` DROP INDEX `%s`', $this->table, $this->name);
     }
 
     private function columnList(): string

@@ -7,10 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `analyze` exits 2 when the directory holds no `*.sql` file and `--params` names none, and when every file was skipped (the report is still printed). Both exited 0
+- `FullTableScan` reports an `UPDATE`, or a `DELETE ... ORDER BY <primary key> LIMIT n`, that walks the primary key to test a condition (`access_type` `index`, `key` `PRIMARY`); the evidence carries `access_type`. A run with `--fail-on` or `--baseline` counts it as a new issue: fix the statement or record the baseline again
+- `FullTableScan` is `Info` for a scan without a condition directly under `LIMIT` that read fewer than 100 rows in `EXPLAIN ANALYZE`; `evidence.actual_rows` holds the count
+- The description of a single-column index suggestion is `Add an index on <column>`
+- The reasons a statement is not explained (`stacked SQL statements are not allowed`, `DDL statement is not explainable`, ...) end without ` in WD mode`
+
 ### Fixed
 - A schema-qualified table (`FROM reporting.posts p`) was read as the table `reporting`, so its schema was empty and the index- and column-based detectors (`FunctionInvalidatesIndex`, `ImplicitTypeConversion`, `IneffectiveSort`, `LowCardinalityIndex`, `UnnecessaryDistinct`) said nothing about it. Table references are now parsed in one place, `TableReferences`; the schema is keyed by `reporting.posts` and read from that schema's `information_schema` rows, and `QueryContext::aliases()` maps the alias (or, unaliased, the bare name EXPLAIN reports) to it. Issue ids still use the name EXPLAIN reports, so baselines keep matching. An index suggestion names the qualified table in its DDL; `try-index` accepts a table qualified with the connection's own database and refuses one of another schema with a message saying to connect to that schema with `--dsn`. The `FROM` of `EXTRACT(YEAR FROM posts.created_at)` and similar functions is not read as a table reference, and an unqualified table keeps its name when the statement also reads a same-named table of another schema.
 - The `PDO::MYSQL_ATTR_*` constants PHP 8.5 deprecates are no longer used: `MysqlAttribute` reads `Pdo\Mysql::ATTR_*` where that class exists (PHP 8.4+), and the old constants before PHP 8.4
 - On a server whose `EXPLAIN FORMAT=JSON` defaults to format version 2 (MySQL 9.7 and 26.10) every statement failed with `InvalidExplainResult`. The session now selects `explain_json_format_version = 1` for its own statements
+- `try-index` run by a user with ALTER but without INDEX added the trial index and then failed to drop it (`IndexCleanupFailed`), leaving it behind. The index is removed with `ALTER TABLE ... DROP INDEX`, which needs only ALTER; stderr names that statement
+- An index suggestion for a `TEXT` or `BLOB` column carried a `ddl` MySQL rejects (error 1170). It now has no `ddl`, and its description shows the form with a prefix length to pass to `try-index`
+- An index suggestion that named a JSON or spatial column carried a `ddl` `try-index` cannot add (errors 3152, 1252, 1070, 1846). It is now a `review` suggestion without `ddl`
+- `FunctionInvalidatesIndex` was reported for a column the plan looks up by equality through its index (`ref`, `ref_or_null`, `eq_ref` or `const` with the column in `used_key_parts`)
+- An index suggestion named a column twice (`CREATE INDEX idx_posts_title_title ON posts (title, title)`, which MySQL rejects with error 1060) when the condition tested the column twice (`title IN (...) AND title > ...`)
+- In `UPDATE IGNORE posts p ...` and `UPDATE LOW_PRIORITY posts p ...` the modifier was read as the table, so the schema of `posts` was not read and an index suggestion named the alias as the table (`CREATE INDEX idx_p_title ON p (title)`)
+- A table, schema or alias name containing `$` (`FROM posts$2024 p`) was cut at the `$`, so the schema of the table was not read and an index suggestion named the alias as the table
 
 ## [0.5.0] - 2026-11-05
 

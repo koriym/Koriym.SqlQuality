@@ -21,7 +21,7 @@ final class IndexDefinitionTest extends TestCase
         $this->assertSame(['user_id', 'status'], $index->columnNames());
         $this->assertSame('CREATE INDEX `idx_posts_user_id_status` ON `posts` (`user_id`, `status`)', $index->createStatement());
         $this->assertSame('ALTER TABLE `posts` ADD INDEX `idx_posts_user_id_status` (`user_id`, `status`) INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE', $index->addInvisibleStatement());
-        $this->assertSame('DROP INDEX `idx_posts_user_id_status` ON `posts`', $index->dropStatement());
+        $this->assertSame('ALTER TABLE `posts` DROP INDEX `idx_posts_user_id_status`', $index->dropStatement());
         $this->assertSame('ALTER TABLE `posts` ALTER INDEX `idx_posts_user_id_status` VISIBLE', $index->makeVisibleStatement());
     }
 
@@ -68,7 +68,7 @@ final class IndexDefinitionTest extends TestCase
         // IndexTrial accepts the schema only when it is the connection's database; the statements name the table alone
         $this->assertSame(['reporting', 'posts'], [$index->schema, $index->table]);
         $this->assertSame(['reporting', 'posts', 'sqlq_trial_posts_view_count'], [$short->schema, $short->table, $short->name]);
-        $this->assertSame('DROP INDEX `idx_posts_view_count` ON `posts`', $index->dropStatement());
+        $this->assertSame('ALTER TABLE `posts` DROP INDEX `idx_posts_view_count`', $index->dropStatement());
         $this->assertNull(IndexDefinition::parse('posts(view_count)')->schema);
     }
 }

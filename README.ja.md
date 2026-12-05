@@ -37,12 +37,12 @@ composer require --dev koriym/sql-quality
 vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --fail-on=critical
 ```
 
-ディレクトリ内の`*.sql`をすべて分析します。`--params`はファイル名からパラメータへの対応です（`.json`、または同じ配列を返すPHPファイル）。対応のないファイルはパラメータなしで実行し、`:name`のプレースホルダが埋まらないファイルは`skipped`に`UnboundParameter: name, ...`として載ります。
+ディレクトリ内の`*.sql`と、`--params`が挙げるファイルをすべて分析します。`--params`はファイル名からパラメータへの対応です（`.json`、または同じ配列を返すPHPファイル）。対応のないファイルはパラメータなしで実行し、`:name`のプレースホルダが埋まらないファイルは`skipped`に`UnboundParameter: name, ...`として載ります。ディレクトリに`*.sql`がなく`--params`もファイルを挙げていないとき（標準出力は空）と、すべてのファイルが`skipped`になって1文も分析できなかったとき（レポートは出力します）は、終了コード2で終わります。
 
 ```json
 {
-  "1_full_table_scan.sql": {"min_views": 1000},
-  "15_listed_parameters.sql": {"names": ["Alice", "Bob"]}
+  "1_full_table_scan.sql": {"min_views": 9900},
+  "15_listed_parameters.sql": {"listed_params": ["User 1", "User 10"]}
 }
 ```
 
@@ -56,7 +56,7 @@ vendor/bin/sql-quality analyze --sql-dir=sql/ --params=sql/params.json --baselin
 ### explain
 
 ```bash
-vendor/bin/sql-quality explain --sql-file=sql/1_full_table_scan.sql --params='{"min_views":1000}'
+vendor/bin/sql-quality explain --sql-file=sql/1_full_table_scan.sql --params='{"min_views":9900}'
 vendor/bin/sql-quality explain --sql="SELECT * FROM posts WHERE user_id = :id" --params='{"id":1}'
 echo "SELECT * FROM posts" | vendor/bin/sql-quality explain --sql-file=-
 ```
@@ -83,12 +83,12 @@ vendor/bin/sql-quality try-index --sql-file=sql/1_full_table_scan.sql --params=s
   --index="CREATE INDEX idx_posts_view_count ON posts (view_count)"
 ```
 
-`--index`には提案の`ddl`か、短い`posts(view_count, created_at)`を渡します。インデックスを`INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`で追加し、このセッションでだけ`use_invisible_indexes=on`にして計測し、削除します。実行計画がそれを使ったか（`used`）、効果があったか（`effective`：使われ、コストが`--min-improvement`以上、既定5%下がった）を返します。効果があれば0、なければ1で終わります。
+`--index`には提案の`ddl`か、短い`posts(view_count, created_at)`を渡します。TEXT/BLOB列への提案には`ddl`がなく、descriptionに接頭辞長を付けた短い形`posts(content(N))`が示されるので、`N`はデータから決めてください。JSON列・空間型の列には`try-index`でインデックスを追加できないので、それらを含む提案は`ddl`のない`review`になります。インデックスを`INVISIBLE, ALGORITHM=INPLACE, LOCK=NONE`で追加し、このセッションでだけ`use_invisible_indexes=on`にして計測し、削除します。実行計画がそれを使ったか（`used`）、効果があったか（`effective`：使われ、コストが`--min-improvement`以上、既定5%下がった）を返します。効果があれば0、なければ1で終わります。`UPDATE`と`DELETE`の実行計画が`query_cost`を返さないとき（WHEREだけの単一テーブルの文は返しません）、`cost_change_percent`は0になります。既定の`--min-improvement`では、実行計画がインデックスを使っていても`effective`はfalseで終了コードは1になり、`--keep`を付けてもインデックスは削除されます。`used`と`issues.resolved`を読み、書き込みのたびにインデックスを保守する負担は自分で見積もってください。
 
 `--keep`を付けると、効果のあったインデックスを残して可視にします。効果のないものはどちらにせよ削除します。インデックスの作成はテーブル全体を読み、ALTER権限が必要です。開発用のデータベースで実行してください。
 
 - ALTERとDROPは、テーブルに開いているトランザクションがあるとメタデータロックを待ち、その間ほかの文もその後ろに並びます。そのためセッションの`lock_wait_timeout`を10秒に下げており、混んでいるテーブルではテーブルを止めずに試行が失敗します（終了コード2）。
-- インデックスを追加する前に、それを消す`DROP INDEX`文を標準エラー出力に出します。試行の途中でプロセスが強制終了されると`INVISIBLE`のインデックスが残ることがあります。その文を実行するか、`information_schema.statistics`で`sqlq_trial_%`や指定した名前を探してください。
+- インデックスを追加する前に、それを消す`ALTER TABLE ... DROP INDEX`文を標準エラー出力に出します。試行の途中でプロセスが強制終了されると`INVISIBLE`のインデックスが残ることがあります。その文を実行するか、`information_schema.statistics`で`sqlq_trial_%`や指定した名前を探してください。
 - 別のスキーマのテーブル（`reporting.posts(view_count)`）は拒否します。`--dsn`でそのスキーマに接続し、テーブル名だけを指定してください。接続先データベース名で修飾したテーブル（`FROM app.posts`に対する提案の`ddl`）は受け付けます。
 - 文が読むテーブルに不可視インデックスがすでにあると拒否します（`InvisibleIndexesPresent`）。`use_invisible_indexes=on`でそれも有効になり、効果を試行したインデックスに帰せないためです。
 
@@ -98,7 +98,7 @@ vendor/bin/sql-quality try-index --sql-file=sql/1_full_table_scan.sql --params=s
 |------|---------|
 | `0` | チェックに通った |
 | `1` | `--fail-on`に達したissueがある、書き換えが等価でない、またはインデックスに効果がない |
-| `2` | 実行できなかった：使い方、接続、パラメータ、MySQLが拒否した文。標準エラー出力に例外名が出る（例：`UnboundParameter: target_date`） |
+| `2` | 実行できなかった：使い方、接続、パラメータ、MySQLが拒否した文。`analyze`は分析するファイルがないとき、または1文も分析できなかったときも2。標準エラー出力に例外名が出る（例：`UnboundParameter: target_date`）。`analyze`がスキップしたファイルの例外名はレポートの`skipped`に載る |
 
 ### JSON Schema
 
@@ -128,7 +128,7 @@ use Koriym\SqlQuality\JsonReportGenerator;
 use Koriym\SqlQuality\SqlFileAnalyzer;
 
 $analyzer = new SqlFileAnalyzer($pdo, sqlDir: __DIR__ . '/sql');
-$run = $analyzer->analyzeDirectory(['1_full_table_scan.sql' => ['min_views' => 1000]]);
+$run = $analyzer->analyzeDirectory(['1_full_table_scan.sql' => ['min_views' => 9900]]);
 $report = (new JsonReportGenerator())->generate($run);
 
 $result = $analyzer->analyzeSql('SELECT * FROM posts WHERE user_id = :id', ['id' => 1]);

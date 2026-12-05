@@ -35,8 +35,9 @@ mkdir -p build/sql-quality
 $SQ analyze --sql-dir=<dir> --params=<params> > build/sql-quality/baseline.json
 ```
 
-Exit 2: stop and report stderr. Files in `skipped` with `UnboundParameter` need parameters first
-(`/sql-params-generate`).
+Exit 2: stop and report stderr; this includes a run with no file to analyze (no `*.sql` file in the
+directory and none named by `--params`) and a run where every file was skipped (the report is still
+written). Files in `skipped` with `UnboundParameter` need parameters first (`/sql-params-generate`).
 
 ### 1. Rewrites
 
@@ -70,9 +71,24 @@ $SQ try-index --sql-file=<dir>/<file> --params=<params> --index="<suggestion.ddl
 Pass `--keep` only with `--keep-indexes`. Exit 0 is effective (the plan uses the index and the cost
 fell at least 5%), exit 1 is not. Exit 2 with `Lock wait timeout`: a transaction holds the table; retry
 later rather than waiting it out. `InvisibleIndexesPresent`: the table already has an invisible index;
-report it and skip the trial. stderr names the `DROP INDEX` that removes the trial index; if a run is
-interrupted, run that statement before anything else. Record `index.ddl`, `cost_change_percent` and `issues.resolved`
-either way. Two suggestions for the same table: try the composite one first.
+report it and skip the trial. stderr names the `ALTER TABLE ... DROP INDEX` statement that removes the
+trial index; if a run is interrupted, run that statement before anything else. Record `index.ddl`,
+`cost_change_percent` and `issues.resolved` either way. Two suggestions for the same table: try the
+composite one first.
+
+When the plan of an `UPDATE` or `DELETE` reports no `query_cost` (a single-table statement with a plain
+`WHERE` reports none), the trial exits 1 with `cost_change_percent` 0 even when the index helps. When
+`used` is true and `issues.resolved` names the issue, list the index for manual review instead of
+recommending it: the write also has to maintain it.
+
+An index suggestion without `suggestion.ddl` is for a TEXT or BLOB column, which needs a prefix length.
+Choose `N` from the data (for example the length at which `COUNT(DISTINCT LEFT(col, N))` stops growing),
+then pass the short form from the description, `--index="table(col(N))"`. Exit 2 with error 1071
+(`Specified key was too long`) is an index key over the length limit, from one long column or from
+several together: shorten it with a prefix length on a column.
+
+A suggestion that names a JSON or spatial column is a `review` without `ddl`: `try-index` cannot add an
+index on such a column. List it for manual review.
 
 ### 3. Verify
 

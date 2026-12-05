@@ -1,0 +1,160 @@
+{
+    "sql": "-- Problem: the sort reads every row before LIMIT applies\nSELECT * FROM users ORDER BY name LIMIT 10;\n",
+    "explain": {
+        "query_block": {
+            "select_id": 1,
+            "cost_info": {
+                "query_cost": "101.75"
+            },
+            "ordering_operation": {
+                "using_filesort": true,
+                "table": {
+                    "table_name": "users",
+                    "access_type": "ALL",
+                    "rows_examined_per_scan": 1000,
+                    "rows_produced_per_join": 1000,
+                    "filtered": "100.00",
+                    "cost_info": {
+                        "read_cost": "1.75",
+                        "eval_cost": "100.00",
+                        "prefix_cost": "101.75",
+                        "data_read_per_join": "2M"
+                    },
+                    "used_columns": [
+                        "id",
+                        "name",
+                        "email",
+                        "status",
+                        "created_at",
+                        "updated_at"
+                    ]
+                }
+            }
+        }
+    },
+    "explain_analyze": "-> Limit: 10 row(s)  (cost=102 rows=10) (actual time=0.392..0.393 rows=10 loops=1)\n    -> Sort: users.`name`, limit input to 10 row(s) per chunk  (cost=102 rows=1000) (actual time=0.392..0.393 rows=10 loops=1)\n        -> Table scan on users  (cost=102 rows=1000) (actual time=0.0139..0.269 rows=1000 loops=1)\n",
+    "warnings": [
+        {
+            "Level": "Note",
+            "Code": 1003,
+            "Message": "/* select#1 */ select `test`.`users`.`id` AS `id`,`test`.`users`.`name` AS `name`,`test`.`users`.`email` AS `email`,`test`.`users`.`status` AS `status`,`test`.`users`.`created_at` AS `created_at`,`test`.`users`.`updated_at` AS `updated_at` from `test`.`users` order by `test`.`users`.`name` limit 10"
+        }
+    ],
+    "schema": {
+        "users": {
+            "columns": [
+                {
+                    "COLUMN_NAME": "id",
+                    "DATA_TYPE": "int",
+                    "COLUMN_TYPE": "int",
+                    "IS_NULLABLE": "NO",
+                    "COLUMN_KEY": "PRI",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "name",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(255)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "email",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(255)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "status",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(20)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "MUL",
+                    "COLUMN_DEFAULT": "active",
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "created_at",
+                    "DATA_TYPE": "datetime",
+                    "COLUMN_TYPE": "datetime",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": "CURRENT_TIMESTAMP",
+                    "EXTRA": "DEFAULT_GENERATED"
+                },
+                {
+                    "COLUMN_NAME": "updated_at",
+                    "DATA_TYPE": "datetime",
+                    "COLUMN_TYPE": "datetime",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": "CURRENT_TIMESTAMP",
+                    "EXTRA": "DEFAULT_GENERATED on update CURRENT_TIMESTAMP"
+                }
+            ],
+            "indexes": [
+                {
+                    "INDEX_NAME": "idx_users_id",
+                    "COLUMN_NAME": "id",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 1000
+                },
+                {
+                    "INDEX_NAME": "idx_users_status_created",
+                    "COLUMN_NAME": "status",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 3
+                },
+                {
+                    "INDEX_NAME": "idx_users_status_created",
+                    "COLUMN_NAME": "created_at",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 2,
+                    "CARDINALITY": 680
+                },
+                {
+                    "INDEX_NAME": "PRIMARY",
+                    "COLUMN_NAME": "id",
+                    "NON_UNIQUE": 0,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 1000
+                }
+            ],
+            "status": {
+                "table_rows": 1000,
+                "data_length": 114688,
+                "index_length": 65536,
+                "auto_increment": null,
+                "create_time": "2026-12-04 19:30:36",
+                "update_time": "2026-12-04 19:30:37"
+            }
+        }
+    },
+    "optimizer_trace": {
+        "tables": [
+            {
+                "table": "users",
+                "select": 1,
+                "considered_access_paths": [
+                    {
+                        "rows_to_scan": 1000,
+                        "access_type": "scan",
+                        "resulting_rows": 1000,
+                        "cost": 101.75,
+                        "chosen": true
+                    }
+                ]
+            }
+        ],
+        "transformations": [],
+        "condition_processing": []
+    }
+}
