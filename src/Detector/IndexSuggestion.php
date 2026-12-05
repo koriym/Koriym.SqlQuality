@@ -93,7 +93,7 @@ final class IndexSuggestion
         if ($prefixed !== $columns) {
             return [
                 'kind' => 'index',
-                'description' => sprintf('%s; a TEXT or BLOB column needs a prefix length N chosen from the data, as in try-index --index="%s(%s)"', $description, $bareTable, implode(', ', $prefixed)),
+                'description' => sprintf('%s; a TEXT or BLOB column needs a prefix length N chosen from the data, as in try-index --index="%s(%s)"', $description, $table, implode(', ', $prefixed)),
             ];
         }
 

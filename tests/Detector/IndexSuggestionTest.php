@@ -45,6 +45,14 @@ final class IndexSuggestionTest extends TestCase
         $this->assertStringContainsString('posts(content(N))', $suggestion['description']);
     }
 
+    public function testNamesTheQualifiedTableInTheShortFormForATextColumn(): void
+    {
+        $suggestion = IndexSuggestion::create(self::context(table: 'reporting.posts'), 'p', ['content']);
+
+        $this->assertNotNull($suggestion);
+        $this->assertStringContainsString('try-index --index="reporting.posts(content(N))"', $suggestion['description']);
+    }
+
     public function testOmitsTheDdlWhenATextColumnIsAmongOthers(): void
     {
         $suggestion = IndexSuggestion::create(self::context(), 'p', ['status', 'content']);
@@ -113,15 +121,15 @@ final class IndexSuggestionTest extends TestCase
         $this->assertNull(IndexSuggestion::create(self::context(), 'p', []));
     }
 
-    private static function context(string $shapeType = 'point'): QueryContext
+    private static function context(string $shapeType = 'point', string $table = 'posts'): QueryContext
     {
         return new QueryContext(
-            sql: 'SELECT * FROM posts p',
+            sql: 'SELECT * FROM ' . $table . ' p',
             explain: ['query_block' => [], 'analyze_result' => []],
             explainAnalyze: null,
             warnings: [],
             schema: [
-                'posts' => [
+                $table => [
                     'columns' => [
                         ['COLUMN_NAME' => 'status', 'DATA_TYPE' => 'varchar', 'COLUMN_KEY' => ''],
                         ['COLUMN_NAME' => 'view_count', 'DATA_TYPE' => 'int', 'COLUMN_KEY' => ''],
