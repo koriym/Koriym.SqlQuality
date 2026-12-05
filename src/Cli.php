@@ -63,7 +63,8 @@ use const SIGTERM;
  * The sql-quality command line. stdout carries the JSON report and nothing else; diagnostics go to stderr.
  *
  * Exit codes: 0 the check passed, 1 the check failed (an issue reached --fail-on, a rewrite is not
- * equivalent, an index is not effective), 2 the command could not run (analyze: no *.sql file, or none analyzed).
+ * equivalent, an index is not effective), 2 the command could not run (analyze: no file to analyze, or
+ * none analyzed).
  *
  * @psalm-import-type AnalysisResult from Types
  * @psalm-import-type AnalysisRun from Types
@@ -97,7 +98,7 @@ Usage:
   sql-quality --help | --version
 
 Commands:
-  analyze    Analyze every *.sql file of a directory
+  analyze    Analyze every *.sql file of a directory, and every file --params names
   explain    Analyze one statement; --sql-file=- reads it from stdin
   compare    Check that a rewritten SELECT returns the same rows, and compare cost and issues
   try-index  Measure a statement with a candidate index added INVISIBLE (MySQL 8.0.18+), then drop it
@@ -120,7 +121,7 @@ Exit codes:
   0  The check passed
   1  An issue reached --fail-on, a rewrite is not equivalent, or an index is not effective
   2  The command could not run: usage, connection, parameters, a statement MySQL rejects, or analyze
-     found no *.sql file or analyzed none (every file skipped)
+     had no file to analyze or analyzed none (every file skipped)
 
 USAGE;
 

@@ -143,8 +143,9 @@ column, so a suggestion that names one is a `review` without `ddl`. The index is
 this session only, and the index is dropped. The report says whether the plan `used` it and whether it
 was `effective` (used, and the cost fell by `--min-improvement`, default 5%). Exit 0 when effective, 1 when not.
 When the plan of an `UPDATE` or `DELETE` reports no `query_cost` (a single-table statement with a plain
-`WHERE` reports none), `cost_change_percent` is 0 and `effective` does not tell whether the index helps:
-read `used` and `issues.resolved`, and weigh what the index costs on writes yourself.
+`WHERE` reports none), `cost_change_percent` is 0: with the default `--min-improvement`, `effective` is
+false and the command exits 1 even when the plan used the index, and `--keep` drops it. Read `used` and
+`issues.resolved`, and weigh what the index costs on writes yourself.
 
 `--keep` keeps an effective index and makes it visible; an ineffective one is dropped either way.
 Building an index reads the whole table and needs the ALTER privilege: run it against a development
@@ -169,7 +170,7 @@ database.
 |------|---------|
 | `0` | The check passed |
 | `1` | An issue reached `--fail-on`, a rewrite is not equivalent, or an index is not effective |
-| `2` | The command could not run: usage, connection, parameters, or a statement MySQL rejects; `analyze` also exits 2 when it has no file to analyze or analyzes none. stderr names the exception, e.g. `UnboundParameter: target_date` |
+| `2` | The command could not run: usage, connection, parameters, or a statement MySQL rejects; `analyze` also exits 2 when it has no file to analyze or analyzes none. stderr names the exception, e.g. `UnboundParameter: target_date`; the exception of a file `analyze` skipped is in the report's `skipped` |
 
 ### JSON Schema
 

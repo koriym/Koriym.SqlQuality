@@ -41,9 +41,9 @@ skipped still writes the report, so act on its `skipped` entries (next paragraph
 the JSON report and nothing else; its shape is
 `schema/analyze-report.schema.json`.
 
-Every `*.sql` file of the directory is analyzed. A file the params file does not cover runs without
-parameters; if it has placeholders it lands in `skipped` as `UnboundParameter: name, ...`. Run
-`/sql-params-generate` for those.
+Every `*.sql` file of the directory is analyzed, and every file the params file names. A file the
+params file does not cover runs without parameters; if it has placeholders it lands in `skipped` as
+`UnboundParameter: name, ...`. Run `/sql-params-generate` for those.
 
 With a baseline, `--fail-on` counts only `baseline.new`: known problems do not fail the run.
 
