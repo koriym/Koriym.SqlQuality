@@ -194,6 +194,35 @@ final class QueryContextTest extends TestCase
         $this->assertSame($aliases, $context->aliases());
     }
 
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function keywordNamedColumnProvider(): iterable
+    {
+        yield 'from before FROM' => ['SELECT m.to, m.from FROM messages m WHERE m.status = 3', ['m' => 'messages']];
+        yield 'update before FROM' => ['SELECT m.update FROM messages m', ['m' => 'messages']];
+        yield 'join before FROM' => ['SELECT m.join FROM messages m', ['m' => 'messages']];
+        yield 'straight_join before FROM' => ['SELECT m.straight_join FROM messages m', ['m' => 'messages']];
+        yield 'from before JOIN' => ['SELECT m.id FROM messages m JOIN users u ON u.id = m.from JOIN posts p ON p.user_id = u.id', ['m' => 'messages', 'u' => 'users', 'p' => 'posts']];
+        yield 'from before an alias' => ['SELECT m.from AS sender FROM messages m', ['m' => 'messages']];
+        yield 'from before IN' => ['SELECT m.id FROM messages m WHERE m.from IN (SELECT u.id FROM users u)', ['m' => 'messages', 'u' => 'users']];
+        yield 'update before DESC' => ['SELECT m.id FROM messages m ORDER BY m.update DESC', ['m' => 'messages']];
+        yield 'an alias ending in a digit' => ['SELECT m1.from FROM messages m1', ['m1' => 'messages']];
+        yield 'a quoted alias' => ['SELECT `m`.from FROM messages `m`', ['m' => 'messages']];
+        yield 'lower case' => ['select m.from from messages m', ['m' => 'messages']];
+        yield 'FROM after a number ending in a period' => ['SELECT 1.FROM messages m', ['m' => 'messages']];
+    }
+
+    /**
+     * @param array<string, string> $aliases
+     *
+     * @dataProvider keywordNamedColumnProvider
+     */
+    public function testAColumnNamedAsAKeywordIsNotAKeyword(string $sql, array $aliases): void
+    {
+        $context = new QueryContext($sql, ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertSame($aliases, $context->aliases());
+    }
+
     public function testSchemaForResolvesAliasOrTableName(): void
     {
         $context = Fixture::load('4_no_index_on_join.sql');

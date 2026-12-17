@@ -40,6 +40,9 @@ final class TableReferences
     /** FOR UPDATE [OF ...] and ON DUPLICATE KEY UPDATE */
     private const BEFORE_CLAUSE_UPDATE = '/(?<![\w$])(?:FOR|KEY)\s+$/i';
 
+    /** A number ending in a period, "1.": the word after it is a keyword */
+    private const NUMBER_BEFORE_PERIOD = '/(?<![\w$])\d+\.$/';
+
     private const ITEM = '/^(?:`?(' . self::NAME . ')`?\s*\.\s*)?`?(' . self::NAME . ')`?(?:\s+(?:AS\s+)?`?(' . self::NAME . ')`?)?$/i';
 
     /**
@@ -106,7 +109,7 @@ final class TableReferences
                 continue;
             }
 
-            if (self::isSelectModifier($sql, $start, $match[0][0])) {
+            if (self::isSelectModifier($sql, $start, $match[0][0]) || self::isQualifiedColumn($sql, $start)) {
                 $offset = $start + 1;
 
                 continue;
@@ -147,6 +150,18 @@ final class TableReferences
     {
         return preg_match('/^STRAIGHT_JOIN/i', $matched) === 1
             && preg_match(self::AFTER_SELECT_MODIFIERS, substr($sql, 0, $offset)) === 1;
+    }
+
+    /**
+     * Whether the word at $offset is a column named as a keyword, "m.from"
+     *
+     * @psalm-pure
+     */
+    private static function isQualifiedColumn(string $sql, int $offset): bool
+    {
+        return $offset > 0
+            && $sql[$offset - 1] === '.'
+            && preg_match(self::NUMBER_BEFORE_PERIOD, substr($sql, 0, $offset)) !== 1;
     }
 
     /**
