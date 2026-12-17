@@ -36,7 +36,7 @@ final class FunctionInvalidatesIndexDetector implements DetectorInterface
             $condition = $table['attached_condition'];
             $reported = [];
             foreach (ConditionColumns::inAnyBranch($condition, $table['table_name'])['functionWrapped'] as $match) {
-                if (isset($reported[$match['column']]) || $this->isLookedUpByEquality($table, $match['column'])) {
+                if (isset($reported[$match['column']]) || $this->isLookedUpByEquality($table, $match['column']) || $this->isSearchedBySpatialIndex($context, $table, $match['column'])) {
                     continue;
                 }
 
@@ -66,6 +66,12 @@ final class FunctionInvalidatesIndexDetector implements DetectorInterface
     private function isLookedUpByEquality(array $table, string $column): bool
     {
         return in_array($table['access_type'], self::EQUALITY_ACCESS, true) && in_array($column, $table['used_key_parts'] ?? [], true);
+    }
+
+    /** @param ExplainTable $table */
+    private function isSearchedBySpatialIndex(QueryContext $context, array $table, string $column): bool
+    {
+        return in_array($context->columnType($table['table_name'], $column), IndexSuggestion::SPATIAL_TYPES, true) && in_array($column, $table['used_key_parts'] ?? [], true);
     }
 
     /** @return list<string> */

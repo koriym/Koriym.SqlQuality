@@ -105,6 +105,29 @@ final class FunctionInvalidatesIndexDetectorTest extends TestCase
         $this->assertCount(1, $findings);
     }
 
+    public function testIgnoresASpatialFunctionOnAColumnTheSpatialIndexSearches(): void
+    {
+        $this->assertSame([], (new FunctionInvalidatesIndexDetector())->detect(self::spatialPlan(['table_name' => 't', 'access_type' => 'range', 'key' => 'ordinary_g', 'used_key_parts' => ['g'], 'attached_condition' => 'st_equals(`sqlq_spatial`.`t`.`g`,<cache>(st_srid(point(1,1),0)))'])));
+    }
+
+    public function testReportsASpatialFunctionOnAColumnTheTableIsScannedFor(): void
+    {
+        $findings = (new FunctionInvalidatesIndexDetector())->detect(self::spatialPlan(['table_name' => 't', 'access_type' => 'ALL', 'attached_condition' => '(st_distance(`sqlq_spatial`.`t`.`g`,<cache>(st_srid(point(1,1),0))) < 5)']));
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('g', $findings[0]->evidence['column']);
+        $this->assertSame('st_distance', $findings[0]->evidence['function']);
+    }
+
+    public function testReportsAFunctionOnANonSpatialColumnTheRangeScanUses(): void
+    {
+        $findings = (new FunctionInvalidatesIndexDetector())->detect(self::spatialPlan(['table_name' => 't', 'access_type' => 'range', 'key' => 'idx_created', 'used_key_parts' => ['created_at'], 'attached_condition' => "((year(`sqlq_spatial`.`t`.`created_at`) = 2019) and (`sqlq_spatial`.`t`.`created_at` > TIMESTAMP'2019-07-01 00:00:00'))"]));
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('created_at', $findings[0]->evidence['column']);
+        $this->assertSame(['idx_created'], $findings[0]->evidence['indexes']);
+    }
+
     /** @param list<string> $usedKeyParts */
     private static function plan(string $accessType, string $key, array $usedKeyParts, string $attachedCondition): QueryContext
     {
@@ -125,6 +148,23 @@ final class FunctionInvalidatesIndexDetectorTest extends TestCase
             explainAnalyze: null,
             warnings: [],
             schema: ['posts' => ['columns' => [], 'indexes' => [['INDEX_NAME' => 'idx_posts_status_created', 'COLUMN_NAME' => 'status', 'NON_UNIQUE' => 1, 'SEQ_IN_INDEX' => 1, 'CARDINALITY' => 3], ['INDEX_NAME' => 'idx_posts_status_created', 'COLUMN_NAME' => 'created_at', 'NON_UNIQUE' => 1, 'SEQ_IN_INDEX' => 2, 'CARDINALITY' => 4956]], 'status' => ['table_rows' => 4956]]],
+        );
+    }
+
+    /**
+     * Trimmed from MySQL 8.0.46 to 26.10.0: t(id INT PRIMARY KEY, g POINT NOT NULL SRID 0, created_at DATETIME) with 5000 rows,
+     * where CREATE INDEX ordinary_g ON t(g) makes a SPATIAL index.
+     *
+     * @param array<string, mixed> $table
+     */
+    private static function spatialPlan(array $table): QueryContext
+    {
+        return new QueryContext(
+            sql: '',
+            explain: ['query_block' => ['select_id' => 1, 'table' => $table + ['rows_examined_per_scan' => 1, 'filtered' => 100.0]]],
+            explainAnalyze: null,
+            warnings: [],
+            schema: ['t' => ['columns' => [['COLUMN_NAME' => 'id', 'DATA_TYPE' => 'int', 'COLUMN_KEY' => 'PRI'], ['COLUMN_NAME' => 'g', 'DATA_TYPE' => 'point', 'COLUMN_KEY' => 'MUL'], ['COLUMN_NAME' => 'created_at', 'DATA_TYPE' => 'datetime', 'COLUMN_KEY' => 'MUL']], 'indexes' => [['INDEX_NAME' => 'PRIMARY', 'COLUMN_NAME' => 'id', 'NON_UNIQUE' => 0, 'SEQ_IN_INDEX' => 1], ['INDEX_NAME' => 'ordinary_g', 'COLUMN_NAME' => 'g', 'NON_UNIQUE' => 1, 'SEQ_IN_INDEX' => 1], ['INDEX_NAME' => 'idx_created', 'COLUMN_NAME' => 'created_at', 'NON_UNIQUE' => 1, 'SEQ_IN_INDEX' => 1]], 'status' => ['table_rows' => 5000]]],
         );
     }
 }
