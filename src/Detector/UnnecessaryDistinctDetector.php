@@ -16,6 +16,7 @@ use function preg_match;
 use function preg_match_all;
 use function preg_replace;
 use function preg_split;
+use function str_contains;
 use function trim;
 
 /** @psalm-import-type ExplainNode from Types */
@@ -28,7 +29,13 @@ final class UnnecessaryDistinctDetector implements DetectorInterface
     private const KEYWORD_START = '(?<![' . self::NAME_CHARACTER . '.@])';
     private const KEYWORD_END = '(?![' . self::NAME_CHARACTER . '])';
     private const SELECT_KEYWORD = '/' . self::KEYWORD_START . 'SELECT' . self::KEYWORD_END . '/i';
-    private const ROLLUP_KEYWORD = '/' . self::KEYWORD_START . 'ROLLUP' . self::KEYWORD_END . '/i';
+    private const GROUP_BY_KEYWORD = '/' . self::KEYWORD_START . 'GROUP\s+BY' . self::KEYWORD_END . '/i';
+
+    /** A quoted name holding a space, a comma or a period would be split here into several names */
+    private const EVERY_QUOTED_NAME_IS_ONE_WORD = '/^[^`]*+(?:`[' . self::NAME_CHARACTER . ']++`[^`]*+)*+$/';
+
+    /** The server skips the body of a comment written for a later version; the statement read here always has it */
+    private const VERSIONED_COMMENT = '/*!';
 
     /** MySQL reads 1.id as the number 1 with the alias id */
     private const NUMBER_WITH_ALIAS = '(?!\d+\.)';
@@ -37,14 +44,14 @@ final class UnnecessaryDistinctDetector implements DetectorInterface
     #[Override]
     public function detect(QueryContext $context): array
     {
-        $aliases = $context->aliases();
-        $alias = array_key_first($aliases);
-        if ($alias === null || count($aliases) !== 1 || ! $this->selectsRowsOf($alias, $context)) {
+        $sql = trim($context->sqlWithoutComments());
+        if (preg_match(self::SELECT_DISTINCT, $sql, $match) !== 1 || ! $this->hasDuplicatesRemoval($context->explain['query_block'])) {
             return [];
         }
 
-        $sql = trim($context->sqlWithoutComments());
-        if (preg_match(self::SELECT_DISTINCT, $sql, $match) !== 1 || ! $this->hasDuplicatesRemoval($context->explain['query_block'])) {
+        $aliases = $context->aliases();
+        $alias = (string) array_key_first($aliases);
+        if (count($aliases) !== 1 || ! $this->isReadAsWritten($sql, $context) || ! $this->selectsRowsOf($alias, $context)) {
             return [];
         }
 
@@ -66,7 +73,14 @@ final class UnnecessaryDistinctDetector implements DetectorInterface
         ];
     }
 
-    /** A join partner and ROLLUP repeat rows and a second SELECT can rename a column, so the primary key then says nothing about the selected rows */
+    /** Whether the words of $sql are the names and keywords the server read */
+    private function isReadAsWritten(string $sql, QueryContext $context): bool
+    {
+        return preg_match(self::EVERY_QUOTED_NAME_IS_ONE_WORD, $sql) === 1
+            && ! str_contains($context->sql, self::VERSIONED_COMMENT);
+    }
+
+    /** A join partner and a GROUP BY modifier (WITH ROLLUP) repeat rows and a second SELECT can rename a column, so the primary key then says nothing about the selected rows */
     private function selectsRowsOf(string $alias, QueryContext $context): bool
     {
         $tables = $context->tables();
@@ -75,7 +89,7 @@ final class UnnecessaryDistinctDetector implements DetectorInterface
         return count($tables) === 1
             && $tables[0]['table_name'] === $alias
             && preg_match_all(self::SELECT_KEYWORD, $structure) === 1
-            && preg_match(self::ROLLUP_KEYWORD, $structure) !== 1;
+            && preg_match(self::GROUP_BY_KEYWORD, $structure) !== 1;
     }
 
     /** @param ExplainNode $node */

@@ -43,11 +43,16 @@ final class UnnecessaryDistinctDetectorTest extends TestCase
         $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.id, u.name FROM orders o JOIN users u ON u.id = o.user_id', $explain)));
     }
 
+    public function testIgnoresAStatementNamingTwoTables(): void
+    {
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.id FROM orders o JOIN users u ON u.id = o.user_id', self::distinctScan('o'))));
+    }
+
     public function testIgnoresAJoinWithARelationThatIsNotATable(): void
     {
-        $explain = ['query_block' => ['select_id' => 1, 'duplicates_removal' => ['nested_loop' => [['table' => ['table_name' => 'd', 'access_type' => 'ALL']], ['table' => ['table_name' => 'o', 'access_type' => 'index']]]]]];
+        $explain = ['query_block' => ['select_id' => 1, 'duplicates_removal' => ['nested_loop' => [['table' => ['table_name' => 'o', 'access_type' => 'index']], ['table' => ['table_name' => 'd', 'access_type' => 'ALL']]]]]];
 
-        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.id FROM orders o JOIN (VALUES ROW(1), ROW(1)) d ON TRUE', $explain)));
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.id FROM orders o STRAIGHT_JOIN (VALUES ROW(1), ROW(1)) d', $explain)));
     }
 
     public function testIgnoresADerivedTableMergedIntoThePlan(): void
@@ -57,21 +62,58 @@ final class UnnecessaryDistinctDetectorTest extends TestCase
 
     public function testIgnoresAPlanTableThatIsNotTheNamedTable(): void
     {
-        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT id FROM (TABLE duplicates) `from orders`', self::distinctScan('duplicates'))));
+        $schema = ['JSON_TABLE' => ['columns' => [['COLUMN_NAME' => 'id', 'COLUMN_KEY' => 'PRI']]]];
+        $sql = "SELECT DISTINCT id FROM JSON_TABLE('[1, 1]', '$[*]' COLUMNS (id INT PATH '$')) j";
+
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context($sql, self::distinctScan('j'), $schema)));
     }
 
-    /** @dataProvider rollupProvider */
-    public function testIgnoresRollup(string $sql): void
+    /** @dataProvider quotedNameProvider */
+    public function testIgnoresAQuotedNameThatIsNotOneWord(string $sql): void
     {
         $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context($sql, self::distinctScan())));
     }
 
     /** @return array<string, array{string}> */
-    public static function rollupProvider(): array
+    public static function quotedNameProvider(): array
+    {
+        return [
+            'alias holding a comma' => ['SELECT DISTINCT user_id AS `x, id` FROM orders'],
+            'column holding a space' => ['SELECT DISTINCT `id x` FROM orders'],
+            'column holding a period' => ['SELECT DISTINCT `x.id` FROM orders'],
+            'column holding FROM' => ['SELECT DISTINCT `id FROM` FROM orders'],
+            'column read as a table reference' => ['SELECT DISTINCT id FROM duplicates orders WHERE `from orders` = 1'],
+        ];
+    }
+
+    public function testIgnoresAVersionedComment(): void
+    {
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT id FROM orders /*!999999 WHERE id < 3 */', self::distinctScan())));
+    }
+
+    public function testReadsANumericTableName(): void
+    {
+        $schema = ['2024' => ['columns' => [['COLUMN_NAME' => 'id', 'COLUMN_KEY' => 'PRI']]]];
+        $findings = (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT id FROM `2024`', self::distinctScan('2024'), $schema));
+
+        $this->assertCount(1, $findings);
+        $this->assertSame('2024', $findings[0]->evidence['table_name']);
+    }
+
+    /** @dataProvider groupByProvider */
+    public function testIgnoresGroupBy(string $sql): void
+    {
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context($sql, self::distinctScan())));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function groupByProvider(): array
     {
         return [
             'WITH ROLLUP' => ['SELECT DISTINCT id FROM orders GROUP BY id, user_id WITH ROLLUP'],
             'ROLLUP ()' => ['SELECT DISTINCT id FROM orders GROUP BY ROLLUP (id, user_id)'],
+            'CUBE ()' => ["SELECT DISTINCT id FROM orders GROUP\nBY CUBE (id, user_id)"],
+            'lowercase' => ['select distinct id from orders group by id, user_id with rollup'],
         ];
     }
 
@@ -96,7 +138,8 @@ final class UnnecessaryDistinctDetectorTest extends TestCase
             'next to a multibyte character' => ['SELECT DISTINCT o.id FROM orders o WHERE selecté = 1'],
             'string literal' => ["SELECT DISTINCT o.id FROM orders o WHERE o.note = 'select'"],
             'quoted column' => ['SELECT DISTINCT o.id FROM orders o WHERE `select` = 1'],
-            'rollup after a period' => ['SELECT DISTINCT o.id FROM orders o WHERE o.rollup = 1'],
+            'column named rollup' => ['SELECT DISTINCT o.id FROM orders o WHERE rollup = 1'],
+            'group by in a string literal' => ["SELECT DISTINCT o.id FROM orders o WHERE o.note = 'group by'"],
         ];
     }
 

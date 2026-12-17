@@ -11,7 +11,7 @@ recommended: true
 ## 概要
 - 重要度: LOW
 - カテゴリ: Performance
-- 説明: 主キーや一意制約のある列を含む結果セットに対して、不要なDISTINCT演算を行っている状態を検出します
+- 説明: 主キーの全列を含む単一テーブルの結果セットに対して、不要なDISTINCT演算を行っている状態を検出します
 
 ## 検出パターン
 
@@ -32,10 +32,10 @@ recommended: true
 }
 ```
 
-判定は EXPLAIN と SQL 文と schema で行います。`SELECT DISTINCT` で始まり FROM が単一テーブル（JOIN やカンマ区切りなし）の文で、SELECT リストに主キー（`information_schema` の `COLUMN_KEY = 'PRI'`）の全列が含まれていれば、各行は主キーで既に一意なので DISTINCT は不要です。`*` は全列を含むとみなします。SELECT リストに関数呼び出しがある場合は判定しません。`SELECT` が 2 つ以上ある文（派生テーブルや `SELECT` のサブクエリ）、`ROLLUP` のある文、プランが読むテーブルが FROM のテーブル 1 つだけでない文も判定しません。結合の相手と `ROLLUP` の集計行が行を増やし、派生テーブルが列名を付け替えるためです。
+判定は EXPLAIN と SQL 文と schema で行います。`SELECT DISTINCT` で始まり FROM が単一テーブル（JOIN やカンマ区切りなし）の文で、SELECT リストに主キー（`information_schema` の `COLUMN_KEY = 'PRI'`）の全列が含まれていれば、各行は主キーで既に一意なので DISTINCT は不要です。`*` は全列を含むとみなします。SELECT リストに関数呼び出しがある場合は判定しません。`SELECT` が 2 つ以上ある文（派生テーブルや `SELECT` のサブクエリ）、`GROUP BY` のある文、プランが読むテーブルが FROM のテーブル 1 つだけでない文も判定しません。結合の相手と `WITH ROLLUP` の集計行が行を増やし、派生テーブルが列名を付け替えるためです。バッククォートで囲んだ名前に空白・カンマ・ピリオドなどの記号がある文と、バージョン付きコメント（`/*!80400 ... */`）のある文も判定しません。記号のある名前は SELECT リストと FROM の読み分けを誤らせ、バージョン付きコメントはサーバーが読み飛ばすことのある本体が書き換えた文に入るためです。
 
 ### 主な検出条件
-1. SQL が `SELECT DISTINCT` で始まり、FROM が単一テーブルで、`SELECT` がほかになく、`ROLLUP` がなく、プランが読むテーブルがそのテーブル 1 つであること
+1. SQL が `SELECT DISTINCT` で始まり、FROM が単一テーブルで、`SELECT` がほかになく、`GROUP BY` がなく、プランが読むテーブルがそのテーブル 1 つであること。バッククォートで囲んだ名前に記号がなく、バージョン付きコメントがないこと
 2. EXPLAIN に `duplicates_removal` があること
 3. SELECT リストに主キーの全列（複合主キーならその全て）が含まれること
 4. 提案は書き換え（`rewrite`）。`DISTINCT` を除いた文を `sql` に含む
@@ -61,17 +61,6 @@ recommended: true
 SELECT DISTINCT id, created_at
 FROM orders
 WHERE user_id = 1;
-
--- ユニーク制約カラムでのDISTINCT
-SELECT DISTINCT email, name
-FROM users
-WHERE status = 'active';
-
--- JOINでも主キーがあればユニーク
-SELECT DISTINCT o.id, o.total_amount
-FROM orders o
-JOIN users u ON o.user_id = u.id
-WHERE u.status = 'active';
 ```
 
 ### 推奨されるパターン
@@ -81,17 +70,6 @@ WHERE u.status = 'active';
 SELECT id, created_at
 FROM orders
 WHERE user_id = 1;
-
--- 必要な場合は明示的にコメント
-SELECT email, name  -- emailはUNIQUE制約
-FROM users
-WHERE status = 'active';
-
--- 主キーがあればDISTINCT不要
-SELECT o.id, o.total_amount
-FROM orders o
-JOIN users u ON o.user_id = u.id
-WHERE u.status = 'active';
 ```
 
 ## 改善策の優先順位
