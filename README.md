@@ -136,7 +136,7 @@ vendor/bin/sql-quality try-index --sql-file=sql/1_full_table_scan.sql --params=s
 ```
 
 `--index` takes a suggestion's `ddl` or the short `posts(view_count, created_at)`. A suggestion's `ddl`
-has no quoted identifiers; `try-index` returns the statement it ran, with backticks, in `index.ddl`. A
+has no quoted identifiers; `index.ddl` in the result has them in backticks. A
 suggestion for a TEXT or BLOB column has no `ddl`; its description shows the short form with a prefix length,
 `posts(content(N))`, and you choose `N` from the data. A suggestion that names a column missing from the
 schema read for its table has no `ddl` either; its description names the column. `try-index` cannot add an

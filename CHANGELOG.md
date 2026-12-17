@@ -24,12 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `FunctionInvalidatesIndex` was reported for a column the plan looks up by equality through its index (`ref`, `ref_or_null`, `eq_ref` or `const` with the column in `used_key_parts`)
 - An index suggestion named a column twice (`CREATE INDEX idx_posts_title_title ON posts (title, title)`, which MySQL rejects with error 1060) when the condition tested the column twice (`title IN (...) AND title > ...`)
 - In `UPDATE IGNORE posts p ...` and `UPDATE LOW_PRIORITY posts p ...` the modifier was read as the table, so the schema of `posts` was not read and an index suggestion named the alias as the table (`CREATE INDEX idx_p_title ON p (title)`)
-- A table, schema or alias name containing `$` (`FROM posts$2024 p`) was cut at the `$`, so the schema of the table was not read and an index suggestion named the alias as the table
-- `SchemaReader` keeps `$` in table names, so schema lookup and the invisible-index safety check cover the actual table
+- A table, schema or alias name containing `$` (`FROM posts$2024 p`) was cut at the `$`, so the schema of the table was not read and an index suggestion named the alias as the table. The invisible-index safety check of `try-index` covers such a table
 - `IndexTrial` restores the caller's signal mask instead of unconditionally unblocking `SIGINT` and `SIGTERM`
 - Aliases and columns containing `$` are read whole: `FunctionInvalidatesIndex`, `IneffectiveJoin`, `IneffectiveSort` and `UnnecessaryDistinct` now report on a statement such as `FROM posts p$1 WHERE YEAR(p$1.created_at) = 2024`. An alias like `on$1` and a column like `price$from` are no longer taken for the keyword they contain.
 - In `SELECT ... FROM posts p ... FOR UPDATE OF p` the `OF` was read as a table with the alias `p`, so an index suggestion named it as the table (`CREATE INDEX idx_OF_title ON OF (title)`). The `UPDATE` of `FOR UPDATE` and of `ON DUPLICATE KEY UPDATE` names no table
 - A table joined with `STRAIGHT_JOIN` (`FROM users u STRAIGHT_JOIN posts p ON ...`) was not read, so its schema was missing and an index suggestion named the alias as the table
+- A column named as a keyword after a period (`m.from`, `m.update`, `m.join`) was read as the keyword when a name followed it (`SELECT m.from FROM messages m`, `ON u.id = m.from JOIN posts p`), so the table after it was not read and an index suggestion named the alias as the table
 - An index suggestion has no `ddl` when the schema read for its table lacks one of the columns, as happens when two subqueries give the same alias to different tables; the description names the column
 - The index name in a suggestion's `ddl` is cut at 64 characters. A longer one was rejected by MySQL with error 1059
 - `FunctionInvalidatesIndex` was reported for a spatial column the plan searches through its SPATIAL index (`ST_Within(location, ...)` with the column in `used_key_parts`)
