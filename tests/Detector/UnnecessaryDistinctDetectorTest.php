@@ -86,6 +86,7 @@ final class UnnecessaryDistinctDetectorTest extends TestCase
             'column holding FROM' => ['SELECT DISTINCT `id FROM` FROM orders'],
             'column read as a table reference' => ['SELECT DISTINCT id FROM duplicates orders WHERE `from orders` = 1'],
             'table holding a backtick' => ['SELECT DISTINCT id FROM `orders``x` orders'],
+            'column holding double quotes' => ['SELECT DISTINCT id FROM duplicates orders WHERE `a" from orders "b` = 1'],
         ];
     }
 
@@ -254,6 +255,16 @@ final class UnnecessaryDistinctDetectorTest extends TestCase
         $this->assertSame('SELECT * FROM orders WHERE user_id = 1', $findings[0]->suggestion['sql'] ?? null);
     }
 
+    public function testReadsAStarThroughTheAlias(): void
+    {
+        $this->assertCount(1, (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.* FROM orders o', self::distinctScan('o'))));
+    }
+
+    public function testAStarWithThePrimaryKeyDecidesWhateverFollows(): void
+    {
+        $this->assertCount(1, (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT *, DATE(created_at) FROM orders', self::distinctScan())));
+    }
+
     public function testAStarLeavesOutAnInvisiblePrimaryKey(): void
     {
         $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT * FROM orders WHERE id > 0', self::distinctScan(), self::ORDERS_WITH_AN_INVISIBLE_KEY)));
@@ -262,6 +273,14 @@ final class UnnecessaryDistinctDetectorTest extends TestCase
     public function testReadsAnInvisiblePrimaryKeySelectedByName(): void
     {
         $this->assertCount(1, (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT *, id FROM orders', self::distinctScan(), self::ORDERS_WITH_AN_INVISIBLE_KEY)));
+    }
+
+    public function testAddsANamedColumnToTheColumnsOfAStar(): void
+    {
+        $schema = ['orders' => ['columns' => [['COLUMN_NAME' => 'a', 'COLUMN_KEY' => 'PRI', 'EXTRA' => ''], ['COLUMN_NAME' => 'b', 'COLUMN_KEY' => 'PRI', 'EXTRA' => 'INVISIBLE']]]];
+
+        $this->assertCount(1, (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT *, b FROM orders', self::distinctScan(), $schema)));
+        $this->assertCount(1, (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.b, o.* FROM orders o', self::distinctScan('o'), $schema)));
     }
 
     public function testReadsSelectItemsContainingADollarSign(): void

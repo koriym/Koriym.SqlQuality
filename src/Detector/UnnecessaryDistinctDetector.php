@@ -135,7 +135,8 @@ final class UnnecessaryDistinctDetector implements DetectorInterface
      * @param list<string> $primaryKey
      * @param list<string> $starColumns
      *
-     * @return bool false also when an item is not a plain column or star, such as a function call
+     * @return bool true as soon as a star holds the primary key, whatever follows it; before that, false
+     *              also when an item is not a plain column or star, such as a function call
      */
     private function selectsAll(array $selectList, array $primaryKey, array $starColumns): bool
     {

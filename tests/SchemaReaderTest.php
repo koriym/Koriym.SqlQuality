@@ -56,6 +56,12 @@ final class SchemaReaderTest extends MySqlTestCase
         $this->assertSame(['posts'], SchemaReader::tableNames('SELECT d.price$from p FROM posts JOIN (SELECT 1 AS price$from) d ON d.price$from = posts.id'));
     }
 
+    public function testAPlaceholderNamedLikeAKeywordNamesNoTable(): void
+    {
+        $this->assertSame(['orders'], SchemaReader::tableNames('SELECT id FROM orders WHERE created_at >= :from AND created_at < :to'));
+        $this->assertSame(['orders'], SchemaReader::tableNames('SELECT id, :from AS since FROM orders WHERE created_at >= :from'));
+    }
+
     public function testASchemaQualifiedTableKeepsItsQualifier(): void
     {
         $this->assertSame(['reporting.posts', 'users'], SchemaReader::tableNames('SELECT * FROM reporting.posts p JOIN users u ON u.id = p.user_id'));

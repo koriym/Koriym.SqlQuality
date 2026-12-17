@@ -195,6 +195,32 @@ final class QueryContextTest extends TestCase
     }
 
     /** @return iterable<string, array{string, array<string, string>}> */
+    public static function keywordNamedVariableProvider(): iterable
+    {
+        yield 'user variable before AND' => ['SELECT o.id FROM orders o WHERE o.created_at >= @from AND o.created_at < @to', ['o' => 'orders']];
+        yield 'user variable before ORDER BY' => ['SELECT o.id FROM orders o WHERE o.created_at >= @from ORDER BY o.id', ['o' => 'orders']];
+        yield 'user variable in the select list' => ['SELECT @from AS since, o.id FROM orders o', ['o' => 'orders']];
+        yield 'user variable named join' => ['SELECT o.id FROM orders o WHERE o.user_id = @join AND o.id > 1', ['o' => 'orders']];
+        yield 'user variable named update' => ['SELECT o.id FROM orders o WHERE o.user_id = @update OR o.id = 1', ['o' => 'orders']];
+        yield 'user variable named straight_join' => ['SELECT o.id FROM orders o WHERE o.user_id = @straight_join AND o.id > 1', ['o' => 'orders']];
+        yield 'placeholder before AND' => ['SELECT o.id FROM orders o WHERE o.created_at >= :from AND o.created_at < :to', ['o' => 'orders']];
+        yield 'placeholder in the select list' => ['SELECT :from AS since, o.id FROM orders o', ['o' => 'orders']];
+        yield 'placeholder named update' => ['SELECT o.id FROM orders o WHERE o.user_id = :update OR o.id = 1', ['o' => 'orders']];
+    }
+
+    /**
+     * @param array<string, string> $aliases
+     *
+     * @dataProvider keywordNamedVariableProvider
+     */
+    public function testAVariableNamedLikeAKeywordNamesNoTable(string $sql, array $aliases): void
+    {
+        $context = new QueryContext($sql, ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertSame($aliases, $context->aliases());
+    }
+
+    /** @return iterable<string, array{string, array<string, string>}> */
     public static function keywordNamedColumnProvider(): iterable
     {
         yield 'from before FROM' => ['SELECT m.to, m.from FROM messages m WHERE m.status = 3', ['m' => 'messages']];

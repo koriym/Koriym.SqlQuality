@@ -31,7 +31,10 @@ final class TableReferences
 
     /** A modifier word directly followed by a name character or a period is a name: "ignored_users", "ignore.posts" */
     private const UPDATE_MODIFIER = '(?:LOW_PRIORITY|IGNORE)(?![\w$.])';
-    private const LIST = '/(?<![\w$])(?:FROM|JOIN|STRAIGHT_JOIN|UPDATE(?:\s+' . self::UPDATE_MODIFIER . ')*)\s+(?!' . self::UPDATE_MODIFIER . ')(' . self::REFERENCE . '(?:\s*,\s*' . self::REFERENCE . ')*)/i';
+
+    /** After an @ or a colon the word is a user variable or a placeholder: @from, :from */
+    private const KEYWORD_START = '(?<![\w$@:])';
+    private const LIST = '/' . self::KEYWORD_START . '(?:FROM|JOIN|STRAIGHT_JOIN|UPDATE(?:\s+' . self::UPDATE_MODIFIER . ')*)\s+(?!' . self::UPDATE_MODIFIER . ')(' . self::REFERENCE . '(?:\s*,\s*' . self::REFERENCE . ')*)/i';
 
     /** What may stand between SELECT and the select list, in any order */
     private const SELECT_MODIFIERS = 'ALL|DISTINCT|DISTINCTROW|HIGH_PRIORITY|STRAIGHT_JOIN|SQL_SMALL_RESULT|SQL_BIG_RESULT|SQL_BUFFER_RESULT|SQL_NO_CACHE|SQL_CALC_FOUND_ROWS';
