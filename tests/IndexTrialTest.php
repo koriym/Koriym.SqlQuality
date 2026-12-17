@@ -143,6 +143,15 @@ final class IndexTrialTest extends MySqlTestCase
         $this->assertTrue($trial['used']);
     }
 
+    public function testANumericAliasCountsAsTheTable(): void
+    {
+        $pdo = $this->connect();
+
+        $trial = (new IndexTrial($pdo))->run('SELECT * FROM posts `1` WHERE `1`.view_count > 9900', [], IndexDefinition::parse('posts(view_count)'));
+
+        $this->assertTrue($trial['used']);
+    }
+
     public function testTheDdlOfASuggestionQualifiedWithTheConnectionDatabaseIsTried(): void
     {
         $pdo = $this->connect();

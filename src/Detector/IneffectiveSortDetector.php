@@ -145,7 +145,7 @@ final class IneffectiveSortDetector implements DetectorInterface
     {
         foreach ($context->indexColumns($aliasOrTable) as $name => $indexColumns) {
             if (array_slice($indexColumns, 0, count($columns)) === $columns) {
-                return $name;
+                return (string) $name;
             }
         }
 

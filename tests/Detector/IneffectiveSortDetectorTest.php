@@ -70,6 +70,20 @@ final class IneffectiveSortDetectorTest extends TestCase
         $this->assertStringContainsString('idx_posts_status_created', $findings[0]->suggestion['description'] ?? '');
     }
 
+    public function testNamesAnExistingIndexWithANumericName(): void
+    {
+        $findings = (new IneffectiveSortDetector())->detect(new QueryContext(
+            sql: 'SELECT * FROM posts ORDER BY status',
+            explain: ['query_block' => ['select_id' => 1, 'ordering_operation' => ['using_filesort' => true, 'table' => ['table_name' => 'posts', 'access_type' => 'ALL', 'rows_examined_per_scan' => 5000]]]],
+            explainAnalyze: null,
+            warnings: [],
+            schema: ['posts' => ['columns' => [['COLUMN_NAME' => 'status', 'DATA_TYPE' => 'varchar']], 'indexes' => [['INDEX_NAME' => '2024', 'SEQ_IN_INDEX' => 1, 'COLUMN_NAME' => 'status']]]],
+        ));
+
+        $this->assertCount(1, $findings);
+        $this->assertStringContainsString('posts already has 2024 starting with (status)', $findings[0]->suggestion['description'] ?? '');
+    }
+
     public function testReportsAFilesortAboveAGroupingOperation(): void
     {
         $findings = (new IneffectiveSortDetector())->detect(Fixture::load('7_temporary_table_grouping.sql'));

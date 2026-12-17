@@ -88,7 +88,7 @@ final class QueryContext
         return $matched;
     }
 
-    /** @return array<string, list<string>> index name => column names in seq_in_index order; [] when the table is not in schema */
+    /** @return array<array-key, list<string>> index name => column names in seq_in_index order; [] when the table is not in schema. PHP keeps a numeric name as an int key */
     public function indexColumns(string $aliasOrTable): array
     {
         $schema = $this->schemaFor($aliasOrTable);
@@ -123,8 +123,9 @@ final class QueryContext
     }
 
     /**
-     * @return array<string, string> alias => table key. A table without alias maps from its bare name; a
-     *                               schema-qualified table maps to "schema.table". Derived tables are not included
+     * @return array<array-key, string> alias => table key. A table without alias maps from its bare name; a
+     *                                  schema-qualified table maps to "schema.table". Derived tables are not included.
+     *                                  PHP keeps a numeric name as an int key
      */
     public function aliases(): array
     {

@@ -147,7 +147,7 @@ final class IndexTrial
      * The names a plan can give the table: itself and every alias of it, also one qualified with the
      * connection's own database ("app.posts p"). An alias of the same name in another schema does not count.
      *
-     * @param array<string, string> $aliases alias => table key
+     * @param array<array-key, string> $aliases alias => table key
      *
      * @return list<string>
      */
@@ -160,7 +160,7 @@ final class IndexTrial
                 continue;
             }
 
-            $names[] = $alias;
+            $names[] = (string) $alias;
         }
 
         return array_values(array_unique($names));

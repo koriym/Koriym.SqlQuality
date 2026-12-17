@@ -80,7 +80,7 @@ final class FunctionInvalidatesIndexDetector implements DetectorInterface
         $names = [];
         foreach ($context->indexColumns($aliasOrTable) as $name => $columns) {
             if (in_array($column, $columns, true)) {
-                $names[] = $name;
+                $names[] = (string) $name;
             }
         }
 

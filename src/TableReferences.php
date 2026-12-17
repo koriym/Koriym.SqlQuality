@@ -49,7 +49,7 @@ final class TableReferences
      * @param string     $sqlWithoutComments the statement with comments already stripped, quote-aware
      * @param QuoteRules $rules              how the server lexes quotes, so literals and identifiers are told apart
      *
-     * @return array<string, string> alias (or bare table name) => table key
+     * @return array<array-key, string> alias (or bare table name) => table key; PHP keeps a numeric name as an int key
      *
      * @psalm-pure
      */
