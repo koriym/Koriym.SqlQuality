@@ -31,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A table joined with `STRAIGHT_JOIN` (`FROM users u STRAIGHT_JOIN posts p ON ...`) was not read, so its schema was missing and an index suggestion named the alias as the table
 - A column named as a keyword after a period (`m.from`, `m.update`, `m.join`) was read as the keyword when a name followed it (`SELECT m.from FROM messages m`, `ON u.id = m.from JOIN posts p`), so the table after it was not read and an index suggestion named the alias as the table
 - An index suggestion has no `ddl` when the schema read for its table lacks one of the columns, as happens when two subqueries give the same alias to different tables; the description names the column
-- The index name in a suggestion's `ddl` is cut at 64 characters. A longer one was rejected by MySQL with error 1059
+- The index name in a suggestion's `ddl` stays within 64 characters; a name that has to be cut ends in a checksum of the full name. A longer one was rejected by MySQL with error 1059
+- `UnnecessaryDistinct` was reported for a statement that joins a derived table or reads from one (`FROM orders o JOIN (SELECT ...) d`, `FROM (SELECT user_id AS id FROM orders) x`), where the statement without `DISTINCT` returns duplicate rows. A statement with a subquery, or whose plan reads more than one table, is left alone
 - `FunctionInvalidatesIndex` was reported for a spatial column the plan searches through its SPATIAL index (`ST_Within(location, ...)` with the column in `used_key_parts`)
 - A `--params` key that names a directory is listed under `skipped` as `SQL file not found`. It was listed as `empty SQL`, with a PHP notice on stderr
 
