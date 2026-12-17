@@ -55,9 +55,49 @@ final class UnnecessaryDistinctDetectorTest extends TestCase
         $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT id FROM (SELECT user_id AS id FROM orders) x', self::distinctScan())));
     }
 
-    public function testAColumnNamedSelectIsNotASubquery(): void
+    public function testIgnoresAPlanTableThatIsNotTheNamedTable(): void
     {
-        $this->assertCount(1, (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.id, o.select FROM orders o', self::distinctScan('o'))));
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT id FROM (TABLE duplicates) `from orders`', self::distinctScan('duplicates'))));
+    }
+
+    /** @dataProvider rollupProvider */
+    public function testIgnoresRollup(string $sql): void
+    {
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context($sql, self::distinctScan())));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function rollupProvider(): array
+    {
+        return [
+            'WITH ROLLUP' => ['SELECT DISTINCT id FROM orders GROUP BY id, user_id WITH ROLLUP'],
+            'ROLLUP ()' => ['SELECT DISTINCT id FROM orders GROUP BY ROLLUP (id, user_id)'],
+        ];
+    }
+
+    public function testIgnoresANumberWithAColumnAlias(): void
+    {
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT 1.id FROM orders', self::distinctScan())));
+    }
+
+    /** @dataProvider keywordAsNameProvider */
+    public function testAKeywordUsedAsANameIsNotAKeyword(string $sql): void
+    {
+        $this->assertCount(1, (new UnnecessaryDistinctDetector())->detect(self::context($sql, self::distinctScan('o'))));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function keywordAsNameProvider(): array
+    {
+        return [
+            'column after a period' => ['SELECT DISTINCT o.id, o.select FROM orders o'],
+            'user variable' => ['SELECT DISTINCT o.id FROM orders o WHERE o.user_id = @select'],
+            'part of a name' => ['SELECT DISTINCT o.id FROM orders o WHERE select_count = 1'],
+            'next to a multibyte character' => ['SELECT DISTINCT o.id FROM orders o WHERE selecté = 1'],
+            'string literal' => ["SELECT DISTINCT o.id FROM orders o WHERE o.note = 'select'"],
+            'quoted column' => ['SELECT DISTINCT o.id FROM orders o WHERE `select` = 1'],
+            'rollup after a period' => ['SELECT DISTINCT o.id FROM orders o WHERE o.rollup = 1'],
+        ];
     }
 
     public function testDoesNotJudgeAFunctionInTheSelectList(): void

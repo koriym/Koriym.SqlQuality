@@ -22,19 +22,32 @@ use function trim;
 final class UnnecessaryDistinctDetector implements DetectorInterface
 {
     private const SELECT_DISTINCT = '/^SELECT\s+DISTINCT\s+(?<list>.+?)\s+FROM\b/is';
-    private const SELECT_KEYWORD = '/(?<![\w$.])SELECT(?![\w$])/i';
-    private const SELECT_ITEM = '/^(?:`?[\w$]+`?\.)?(?:`?(?<column>[\w$]+)`?|(?<star>\*))(?:\s+(?:AS\s+)?`?[\w$]+`?)?$/i';
+    private const NAME_CHARACTER = '\w$\x80-\xff';
+
+    /** After a period or an @ the word is a column or a user variable (o.select, @select) */
+    private const KEYWORD_START = '(?<![' . self::NAME_CHARACTER . '.@])';
+    private const KEYWORD_END = '(?![' . self::NAME_CHARACTER . '])';
+    private const SELECT_KEYWORD = '/' . self::KEYWORD_START . 'SELECT' . self::KEYWORD_END . '/i';
+    private const ROLLUP_KEYWORD = '/' . self::KEYWORD_START . 'ROLLUP' . self::KEYWORD_END . '/i';
+
+    /** MySQL reads 1.id as the number 1 with the alias id */
+    private const NUMBER_WITH_ALIAS = '(?!\d+\.)';
+    private const SELECT_ITEM = '/^' . self::NUMBER_WITH_ALIAS . '(?:`?[\w$]+`?\.)?(?:`?(?<column>[\w$]+)`?|(?<star>\*))(?:\s+(?:AS\s+)?`?[\w$]+`?)?$/i';
 
     #[Override]
     public function detect(QueryContext $context): array
     {
         $aliases = $context->aliases();
-        $sql = trim($context->sqlWithoutComments());
-        if (count($aliases) !== 1 || ! $this->readsOneTable($context) || preg_match(self::SELECT_DISTINCT, $sql, $match) !== 1 || ! $this->hasDuplicatesRemoval($context->explain['query_block'])) {
+        $alias = array_key_first($aliases);
+        if ($alias === null || count($aliases) !== 1 || ! $this->selectsRowsOf($alias, $context)) {
             return [];
         }
 
-        $alias = array_key_first($aliases);
+        $sql = trim($context->sqlWithoutComments());
+        if (preg_match(self::SELECT_DISTINCT, $sql, $match) !== 1 || ! $this->hasDuplicatesRemoval($context->explain['query_block'])) {
+            return [];
+        }
+
         $primaryKey = $context->primaryKeyColumns($alias);
         $selectList = preg_split('/\s*,\s*/', trim($match['list'])) ?: [];
         if ($primaryKey === [] || ! $this->selectsAll($selectList, $primaryKey)) {
@@ -53,10 +66,16 @@ final class UnnecessaryDistinctDetector implements DetectorInterface
         ];
     }
 
-    /** A join partner repeats rows and a subquery can rename a column, so the primary key then says nothing about the selected rows */
-    private function readsOneTable(QueryContext $context): bool
+    /** A join partner and ROLLUP repeat rows and a second SELECT can rename a column, so the primary key then says nothing about the selected rows */
+    private function selectsRowsOf(string $alias, QueryContext $context): bool
     {
-        return count($context->tables()) === 1 && preg_match_all(self::SELECT_KEYWORD, $context->sqlStructure()) === 1;
+        $tables = $context->tables();
+        $structure = $context->sqlStructure();
+
+        return count($tables) === 1
+            && $tables[0]['table_name'] === $alias
+            && preg_match_all(self::SELECT_KEYWORD, $structure) === 1
+            && preg_match(self::ROLLUP_KEYWORD, $structure) !== 1;
     }
 
     /** @param ExplainNode $node */

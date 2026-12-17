@@ -32,10 +32,10 @@ recommended: true
 }
 ```
 
-判定は EXPLAIN と SQL 文と schema で行います。`SELECT DISTINCT` で始まり FROM が単一テーブル（JOIN やカンマ区切りなし）の文で、SELECT リストに主キー（`information_schema` の `COLUMN_KEY = 'PRI'`）の全列が含まれていれば、各行は主キーで既に一意なので DISTINCT は不要です。`*` は全列を含むとみなします。SELECT リストに関数呼び出しがある場合は判定しません。サブクエリ（派生テーブルを含む）のある文と、プランが 2 つ以上のテーブルを読む文も判定しません。結合の相手が行を増やし、派生テーブルが列名を付け替えるためです。
+判定は EXPLAIN と SQL 文と schema で行います。`SELECT DISTINCT` で始まり FROM が単一テーブル（JOIN やカンマ区切りなし）の文で、SELECT リストに主キー（`information_schema` の `COLUMN_KEY = 'PRI'`）の全列が含まれていれば、各行は主キーで既に一意なので DISTINCT は不要です。`*` は全列を含むとみなします。SELECT リストに関数呼び出しがある場合は判定しません。`SELECT` が 2 つ以上ある文（派生テーブルや `SELECT` のサブクエリ）、`ROLLUP` のある文、プランが読むテーブルが FROM のテーブル 1 つだけでない文も判定しません。結合の相手と `ROLLUP` の集計行が行を増やし、派生テーブルが列名を付け替えるためです。
 
 ### 主な検出条件
-1. SQL が `SELECT DISTINCT` で始まり、FROM が単一テーブルで、サブクエリがなく、プランが読むテーブルが 1 つであること
+1. SQL が `SELECT DISTINCT` で始まり、FROM が単一テーブルで、`SELECT` がほかになく、`ROLLUP` がなく、プランが読むテーブルがそのテーブル 1 つであること
 2. EXPLAIN に `duplicates_removal` があること
 3. SELECT リストに主キーの全列（複合主キーならその全て）が含まれること
 4. 提案は書き換え（`rewrite`）。`DISTINCT` を除いた文を `sql` に含む
