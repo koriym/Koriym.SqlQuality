@@ -207,6 +207,7 @@ final class QueryContextTest extends TestCase
         yield 'update before DESC' => ['SELECT m.id FROM messages m ORDER BY m.update DESC', ['m' => 'messages']];
         yield 'an alias ending in a digit' => ['SELECT m1.from FROM messages m1', ['m1' => 'messages']];
         yield 'a quoted alias' => ['SELECT `m`.from FROM messages `m`', ['m' => 'messages']];
+        yield 'a space before the period' => ['SELECT m .from FROM messages m', ['m' => 'messages']];
         yield 'lower case' => ['select m.from from messages m', ['m' => 'messages']];
         yield 'FROM after a number ending in a period' => ['SELECT 1.FROM messages m', ['m' => 'messages']];
     }
