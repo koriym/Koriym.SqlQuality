@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An index suggestion named a column twice (`CREATE INDEX idx_posts_title_title ON posts (title, title)`, which MySQL rejects with error 1060) when the condition tested the column twice (`title IN (...) AND title > ...`)
 - In `UPDATE IGNORE posts p ...` and `UPDATE LOW_PRIORITY posts p ...` the modifier was read as the table, so the schema of `posts` was not read and an index suggestion named the alias as the table (`CREATE INDEX idx_p_title ON p (title)`)
 - A table, schema or alias name containing `$` (`FROM posts$2024 p`) was cut at the `$`, so the schema of the table was not read and an index suggestion named the alias as the table
+- `SchemaReader` keeps `$` in table names, so schema lookup and the invisible-index safety check cover the actual table
+- `IndexTrial` restores the caller's signal mask instead of unconditionally unblocking `SIGINT` and `SIGTERM`
+- Aliases and columns containing `$` are read whole: `FunctionInvalidatesIndex`, `IneffectiveJoin`, `IneffectiveSort` and `UnnecessaryDistinct` now report on a statement such as `FROM posts p$1 WHERE YEAR(p$1.created_at) = 2024`. An alias like `on$1` and a column like `price$from` are no longer taken for the keyword they contain.
 
 ## [0.5.0] - 2026-11-05
 
