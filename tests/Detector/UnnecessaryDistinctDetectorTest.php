@@ -43,6 +43,23 @@ final class UnnecessaryDistinctDetectorTest extends TestCase
         $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.id, u.name FROM orders o JOIN users u ON u.id = o.user_id', $explain)));
     }
 
+    public function testIgnoresAJoinWithARelationThatIsNotATable(): void
+    {
+        $explain = ['query_block' => ['select_id' => 1, 'duplicates_removal' => ['nested_loop' => [['table' => ['table_name' => 'd', 'access_type' => 'ALL']], ['table' => ['table_name' => 'o', 'access_type' => 'index']]]]]];
+
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.id FROM orders o JOIN (VALUES ROW(1), ROW(1)) d ON TRUE', $explain)));
+    }
+
+    public function testIgnoresADerivedTableMergedIntoThePlan(): void
+    {
+        $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT id FROM (SELECT user_id AS id FROM orders) x', self::distinctScan())));
+    }
+
+    public function testAColumnNamedSelectIsNotASubquery(): void
+    {
+        $this->assertCount(1, (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT o.id, o.select FROM orders o', self::distinctScan('o'))));
+    }
+
     public function testDoesNotJudgeAFunctionInTheSelectList(): void
     {
         $this->assertSame([], (new UnnecessaryDistinctDetector())->detect(self::context('SELECT DISTINCT id, DATE(created_at) FROM orders', self::distinctScan())));

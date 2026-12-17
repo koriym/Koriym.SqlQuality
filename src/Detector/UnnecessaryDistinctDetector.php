@@ -13,6 +13,7 @@ use function array_key_first;
 use function count;
 use function is_array;
 use function preg_match;
+use function preg_match_all;
 use function preg_replace;
 use function preg_split;
 use function trim;
@@ -21,6 +22,7 @@ use function trim;
 final class UnnecessaryDistinctDetector implements DetectorInterface
 {
     private const SELECT_DISTINCT = '/^SELECT\s+DISTINCT\s+(?<list>.+?)\s+FROM\b/is';
+    private const SELECT_KEYWORD = '/(?<![\w$.])SELECT(?![\w$])/i';
     private const SELECT_ITEM = '/^(?:`?[\w$]+`?\.)?(?:`?(?<column>[\w$]+)`?|(?<star>\*))(?:\s+(?:AS\s+)?`?[\w$]+`?)?$/i';
 
     #[Override]
@@ -28,7 +30,7 @@ final class UnnecessaryDistinctDetector implements DetectorInterface
     {
         $aliases = $context->aliases();
         $sql = trim($context->sqlWithoutComments());
-        if (count($aliases) !== 1 || preg_match(self::SELECT_DISTINCT, $sql, $match) !== 1 || ! $this->hasDuplicatesRemoval($context->explain['query_block'])) {
+        if (count($aliases) !== 1 || ! $this->readsOneTable($context) || preg_match(self::SELECT_DISTINCT, $sql, $match) !== 1 || ! $this->hasDuplicatesRemoval($context->explain['query_block'])) {
             return [];
         }
 
@@ -49,6 +51,12 @@ final class UnnecessaryDistinctDetector implements DetectorInterface
                 ],
             ),
         ];
+    }
+
+    /** A join partner repeats rows and a subquery can rename a column, so the primary key then says nothing about the selected rows */
+    private function readsOneTable(QueryContext $context): bool
+    {
+        return count($context->tables()) === 1 && preg_match_all(self::SELECT_KEYWORD, $context->sqlStructure()) === 1;
     }
 
     /** @param ExplainNode $node */
