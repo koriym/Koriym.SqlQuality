@@ -13,9 +13,11 @@ use function array_slice;
 use function array_unique;
 use function array_values;
 use function count;
+use function hash;
 use function implode;
 use function in_array;
 use function sprintf;
+use function strlen;
 use function substr;
 
 /**
@@ -39,6 +41,8 @@ final class IndexSuggestion
     ];
 
     private const JSON_TYPE = 'json';
+    private const NAME_CHECKSUM = 'crc32b';
+    private const NAME_CHECKSUM_LENGTH = 8;
 
     public const SPATIAL_TYPES = [
         'geometry',
@@ -119,8 +123,25 @@ final class IndexSuggestion
         return [
             'kind' => 'index',
             'description' => $description,
-            'ddl' => 'CREATE INDEX ' . substr('idx_' . $bareTable . '_' . implode('_', $columns), 0, IndexDefinition::MAX_NAME_LENGTH) . ' ON ' . $table . ' (' . $columnList . ')',
+            'ddl' => 'CREATE INDEX ' . self::indexName($bareTable, $columns) . ' ON ' . $table . ' (' . $columnList . ')',
         ];
+    }
+
+    /**
+     * @param list<string> $columns
+     *
+     * @return string at most IndexDefinition::MAX_NAME_LENGTH long; a cut name ends in a checksum of the full one, so two column lists of a table keep distinct names
+     */
+    private static function indexName(string $bareTable, array $columns): string
+    {
+        $name = 'idx_' . $bareTable . '_' . implode('_', $columns);
+        if (strlen($name) <= IndexDefinition::MAX_NAME_LENGTH) {
+            return $name;
+        }
+
+        $checksum = substr(hash(self::NAME_CHECKSUM, $name), 0, self::NAME_CHECKSUM_LENGTH);
+
+        return substr($name, 0, IndexDefinition::MAX_NAME_LENGTH - self::NAME_CHECKSUM_LENGTH - 1) . '_' . $checksum;
     }
 
     /** @param list<string> $columns */

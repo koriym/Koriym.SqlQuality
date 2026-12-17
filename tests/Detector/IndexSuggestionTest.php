@@ -174,6 +174,19 @@ final class IndexSuggestionTest extends TestCase
         $this->assertSame($matches[1], IndexDefinition::parse($suggestion['ddl'])->name);
     }
 
+    public function testACutIndexNameDiffersByColumnList(): void
+    {
+        $table = str_repeat('t', 60);
+        $byStatus = IndexSuggestion::create(self::context(table: $table), 'p', ['status']);
+        $byViewCount = IndexSuggestion::create(self::context(table: $table), 'p', ['view_count']);
+
+        $this->assertNotNull($byStatus);
+        $this->assertNotNull($byViewCount);
+        $names = [IndexDefinition::parse($byStatus['ddl'] ?? '')->name, IndexDefinition::parse($byViewCount['ddl'] ?? '')->name];
+        $this->assertNotSame($names[0], $names[1]);
+        $this->assertSame([IndexDefinition::MAX_NAME_LENGTH, IndexDefinition::MAX_NAME_LENGTH], [strlen($names[0]), strlen($names[1])]);
+    }
+
     public function testReturnsNullWhenAnIndexAlreadyStartsWithTheseColumns(): void
     {
         $this->assertNull(IndexSuggestion::create(self::context(), 'p', ['user_id']));
