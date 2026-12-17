@@ -37,7 +37,8 @@ final class SqlFileAnalyzerTest extends MySqlTestCase
                 continue;
             }
 
-            unlink($this->outputDir . '/' . $entry);
+            $path = $this->outputDir . '/' . $entry;
+            is_dir($path) ? rmdir($path) : unlink($path);
         }
 
         rmdir($this->outputDir);
@@ -316,6 +317,17 @@ final class SqlFileAnalyzerTest extends MySqlTestCase
         $this->assertSame(['b.sql'], array_keys($run['results']));
         $this->assertSame('UnboundParameter: min_views', $run['skipped']['a.sql']);
         $this->assertStringStartsWith('RuntimeException: SQL file not found', $run['skipped']['missing.sql']);
+    }
+
+    public function testAnalyzeDirectoryReportsAParamsKeyThatNamesADirectoryAsNotFound(): void
+    {
+        $this->writeSqlFile('a.sql', 'SELECT 1');
+        mkdir($this->outputDir . '/sub.sql');
+
+        $run = (new SqlFileAnalyzer($this->connect(), new ExplainAnalyzer(), $this->outputDir))->analyzeDirectory(['sub.sql' => []]);
+
+        $this->assertSame(['a.sql'], array_keys($run['results']));
+        $this->assertStringStartsWith('RuntimeException: SQL file not found', $run['skipped']['sub.sql']);
     }
 
     public function testAnalyzeSqlTakesTheStatementText(): void
