@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Koriym\SqlQuality\Detector;
 
+use Koriym\SqlQuality\IndexDefinition;
 use Koriym\SqlQuality\QueryContext;
 use Koriym\SqlQuality\TableReferences;
 use Koriym\SqlQuality\Types;
@@ -15,10 +16,12 @@ use function count;
 use function implode;
 use function in_array;
 use function sprintf;
+use function substr;
 
 /**
  * Builds an index suggestion, or null when a matching index already covers the columns.
- * It has no ddl for a TEXT or BLOB column, which needs a prefix length, and is a review for a JSON or spatial column.
+ * It has no ddl for a TEXT or BLOB column, which needs a prefix length, nor for a column the schema read for the table does not list.
+ * It is a review for a JSON or spatial column.
  *
  * @psalm-import-type Suggestion from Types
  */
@@ -37,7 +40,7 @@ final class IndexSuggestion
 
     private const JSON_TYPE = 'json';
 
-    private const SPATIAL_TYPES = [
+    public const SPATIAL_TYPES = [
         'geometry',
         'point',
         'linestring',
@@ -65,9 +68,15 @@ final class IndexSuggestion
         $bareTable = TableReferences::split($table)[1];
         $columnList = implode(', ', $columns);
 
-        $json = $spatial = $prefixed = [];
+        // no schema is read for a table the statement does not name, such as the table behind a view
+        $schemaRead = $context->schemaFor($aliasOrTable) !== null;
+        $json = $spatial = $prefixed = $missing = [];
         foreach ($columns as $column) {
             $type = $context->columnType($aliasOrTable, $column);
+            if ($type === null && $schemaRead) {
+                $missing[] = $column;
+            }
+
             if ($type === self::JSON_TYPE) {
                 $json[] = $column;
             }
@@ -93,6 +102,13 @@ final class IndexSuggestion
         }
 
         $description = count($columns) === 1 ? 'Add an index on ' . $columnList : 'Add a composite index covering ' . $columnList;
+        if ($missing !== []) {
+            return [
+                'kind' => 'index',
+                'description' => sprintf('%s; no ddl is given because %s not found in the schema read for %s, so the table this plan row reads is not confirmed', $description, implode(', ', $missing) . (count($missing) === 1 ? ' was' : ' were'), $table),
+            ];
+        }
+
         if ($prefixed !== $columns) {
             return [
                 'kind' => 'index',
@@ -103,7 +119,7 @@ final class IndexSuggestion
         return [
             'kind' => 'index',
             'description' => $description,
-            'ddl' => 'CREATE INDEX idx_' . $bareTable . '_' . implode('_', $columns) . ' ON ' . $table . ' (' . $columnList . ')',
+            'ddl' => 'CREATE INDEX ' . substr('idx_' . $bareTable . '_' . implode('_', $columns), 0, IndexDefinition::MAX_NAME_LENGTH) . ' ON ' . $table . ' (' . $columnList . ')',
         ];
     }
 

@@ -263,7 +263,8 @@
               "type": "string"
             },
             "ddl": {
-              "type": "string"
+              "type": "string",
+              "description": "An index statement without quoted identifiers, as try-index --index takes it. Absent for a TEXT or BLOB column, for a column not found in the schema read for the table, and for a JSON or spatial column (a review)."
             },
             "sql": {
               "type": "string"

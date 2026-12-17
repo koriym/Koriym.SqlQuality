@@ -81,8 +81,11 @@ When the plan of an `UPDATE` or `DELETE` reports no `query_cost` (a single-table
 `used` is true and `issues.resolved` names the issue, list the index for manual review instead of
 recommending it: the write also has to maintain it.
 
-An index suggestion without `suggestion.ddl` is for a TEXT or BLOB column, which needs a prefix length.
-Choose `N` from the data (for example the length at which `COUNT(DISTINCT LEFT(col, N))` stops growing),
+A `suggestion.ddl` has no quoted identifiers; pass it to `--index` as is, and `index.ddl` in the result
+comes back with backticks. An index suggestion without `suggestion.ddl` is for a TEXT or BLOB column, which
+needs a prefix length, or names a column that is not in the schema read for its table (the description
+names the column; find the table that has it before trying an index). For a TEXT or BLOB column, choose `N`
+from the data (for example the length at which `COUNT(DISTINCT LEFT(col, N))` stops growing),
 then pass the short form from the description, `--index="table(col(N))"`. Exit 2 with error 1071
 (`Specified key was too long`) is an index key over the length limit, from one long column or from
 several together: shorten it with a prefix length on a column.
