@@ -59,7 +59,7 @@
     },
     "effective": {
       "type": "boolean",
-      "description": "Used, and the cost fell by at least min_improvement_percent"
+      "description": "Used, and the cost fell by at least min_improvement_percent. When the plan of an UPDATE or DELETE reports no query_cost (a single-table statement with a plain WHERE reports none), the cost never falls"
     },
     "kept": {
       "type": "boolean",

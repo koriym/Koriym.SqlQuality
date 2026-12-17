@@ -228,7 +228,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Type and location, e.g. FullTableScan@posts or FunctionInvalidatesIndex@posts.created_at; a repeat at the same place gets #2, #3. Stable across runs while the problem persists."
+          "description": "Type and location, e.g. FullTableScan@posts or FunctionInvalidatesIndex@posts.created_at; a repeat at the same place gets #2, #3. Stable across runs while the problem persists. @, ., # and \\ inside a name are backslash-escaped."
         },
         "type": {
           "enum": [
@@ -300,7 +300,8 @@
               "type": "string"
             },
             "ddl": {
-              "type": "string"
+              "type": "string",
+              "description": "An index statement without quoted identifiers, as try-index --index takes it. Absent for a TEXT or BLOB column, for a column not found in the schema read for the table, and for a JSON or spatial column (a review)."
             },
             "sql": {
               "type": "string"

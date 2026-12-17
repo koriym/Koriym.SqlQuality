@@ -1,0 +1,180 @@
+{
+    "sql": "-- Fine: UPDATE bounded by the primary key\nUPDATE posts SET view_count = 0 WHERE id BETWEEN 1 AND 5;\n",
+    "explain": {
+        "query_block": {
+            "select_id": 1,
+            "table": {
+                "update": true,
+                "table_name": "posts",
+                "access_type": "range",
+                "possible_keys": [
+                    "PRIMARY"
+                ],
+                "key": "PRIMARY",
+                "used_key_parts": [
+                    "id"
+                ],
+                "key_length": "4",
+                "ref": [
+                    "const"
+                ],
+                "rows_examined_per_scan": 5,
+                "filtered": "100.00",
+                "attached_condition": "(`test`.`posts`.`id` between 1 and 5)"
+            }
+        }
+    },
+    "explain_analyze": null,
+    "warnings": [
+        {
+            "Level": "Note",
+            "Code": 1003,
+            "Message": "update `test`.`posts` set `test`.`posts`.`view_count` = 0 where (`test`.`posts`.`id` between 1 and 5)"
+        }
+    ],
+    "schema": {
+        "posts": {
+            "columns": [
+                {
+                    "COLUMN_NAME": "id",
+                    "DATA_TYPE": "int",
+                    "COLUMN_TYPE": "int",
+                    "IS_NULLABLE": "NO",
+                    "COLUMN_KEY": "PRI",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "user_id",
+                    "DATA_TYPE": "int",
+                    "COLUMN_TYPE": "int",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "MUL",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "title",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(255)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "content",
+                    "DATA_TYPE": "text",
+                    "COLUMN_TYPE": "text",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "status",
+                    "DATA_TYPE": "varchar",
+                    "COLUMN_TYPE": "varchar(20)",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "MUL",
+                    "COLUMN_DEFAULT": "draft",
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "view_count",
+                    "DATA_TYPE": "int",
+                    "COLUMN_TYPE": "int",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": null,
+                    "EXTRA": ""
+                },
+                {
+                    "COLUMN_NAME": "created_at",
+                    "DATA_TYPE": "datetime",
+                    "COLUMN_TYPE": "datetime",
+                    "IS_NULLABLE": "YES",
+                    "COLUMN_KEY": "",
+                    "COLUMN_DEFAULT": "CURRENT_TIMESTAMP",
+                    "EXTRA": "DEFAULT_GENERATED"
+                }
+            ],
+            "indexes": [
+                {
+                    "INDEX_NAME": "idx_posts_status_created",
+                    "COLUMN_NAME": "status",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 3
+                },
+                {
+                    "INDEX_NAME": "idx_posts_status_created",
+                    "COLUMN_NAME": "created_at",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 2,
+                    "CARDINALITY": 723
+                },
+                {
+                    "INDEX_NAME": "idx_posts_user_id",
+                    "COLUMN_NAME": "user_id",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 995
+                },
+                {
+                    "INDEX_NAME": "idx_posts_user_status",
+                    "COLUMN_NAME": "user_id",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 995
+                },
+                {
+                    "INDEX_NAME": "idx_posts_user_status",
+                    "COLUMN_NAME": "status",
+                    "NON_UNIQUE": 1,
+                    "SEQ_IN_INDEX": 2,
+                    "CARDINALITY": 1435
+                },
+                {
+                    "INDEX_NAME": "PRIMARY",
+                    "COLUMN_NAME": "id",
+                    "NON_UNIQUE": 0,
+                    "SEQ_IN_INDEX": 1,
+                    "CARDINALITY": 4902
+                }
+            ],
+            "status": {
+                "table_rows": 4902,
+                "data_length": 540672,
+                "index_length": 573440,
+                "auto_increment": null,
+                "create_time": "2026-12-04 19:30:36",
+                "update_time": "2026-12-04 19:30:37"
+            }
+        }
+    },
+    "optimizer_trace": {
+        "tables": [],
+        "transformations": [],
+        "condition_processing": [
+            {
+                "condition": "WHERE",
+                "original_condition": "(`posts`.`id` between 1 and 5)",
+                "steps": [
+                    {
+                        "transformation": "equality_propagation",
+                        "resulting_condition": "(`posts`.`id` between 1 and 5)"
+                    },
+                    {
+                        "transformation": "constant_propagation",
+                        "resulting_condition": "(`posts`.`id` between 1 and 5)"
+                    },
+                    {
+                        "transformation": "trivial_condition_removal",
+                        "resulting_condition": "(`posts`.`id` between 1 and 5)"
+                    }
+                ]
+            }
+        ]
+    }
+}

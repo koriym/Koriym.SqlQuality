@@ -28,7 +28,7 @@ final class IndexDefinition
 {
     private const IDENTIFIER = '`?([A-Za-z0-9_$]+)`?';
     private const SCHEMA = '(?:`?([A-Za-z0-9_$]+)`?\s*\.\s*)?';
-    private const MAX_NAME_LENGTH = 64;
+    public const MAX_NAME_LENGTH = 64;
 
     /** @param list<array{name: string, length: int|null, order: 'ASC'|'DESC'|null}> $columns */
     private function __construct(
@@ -121,7 +121,7 @@ final class IndexDefinition
 
     public function dropStatement(): string
     {
-        return sprintf('DROP INDEX `%s` ON `%s`', $this->name, $this->table);
+        return sprintf('ALTER TABLE `%s` DROP INDEX `%s`', $this->table, $this->name);
     }
 
     private function columnList(): string

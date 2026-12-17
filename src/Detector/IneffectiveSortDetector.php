@@ -145,7 +145,7 @@ final class IneffectiveSortDetector implements DetectorInterface
     {
         foreach ($context->indexColumns($aliasOrTable) as $name => $indexColumns) {
             if (array_slice($indexColumns, 0, count($columns)) === $columns) {
-                return $name;
+                return (string) $name;
             }
         }
 
@@ -161,7 +161,7 @@ final class IneffectiveSortDetector implements DetectorInterface
 
         $columns = [];
         foreach (preg_split('/\s*,\s*/', trim($matches['list'][0])) ?: [] as $item) {
-            if (preg_match('/^(?:`?\w+`?\.)*`?(?<column>\w+)`?(?:\s+(?:ASC|DESC))?$/i', trim($item), $match) !== 1) {
+            if (preg_match('/^(?:`?[\w$]+`?\.)*`?(?<column>[\w$]+)`?(?:\s+(?:ASC|DESC))?$/i', trim($item), $match) !== 1) {
                 continue;
             }
 

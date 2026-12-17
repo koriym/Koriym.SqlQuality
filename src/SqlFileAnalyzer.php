@@ -23,7 +23,6 @@ use function array_sum;
 use function array_unique;
 use function array_values;
 use function count;
-use function file_exists;
 use function file_get_contents;
 use function implode;
 use function is_array;
@@ -173,7 +172,7 @@ final class SqlFileAnalyzer
     public function readSqlFile(string $filename): string
     {
         $path = $this->sqlDir . '/' . $filename;
-        if (! file_exists($path)) {
+        if (! is_file($path)) {
             throw new RuntimeException("SQL file not found: {$path}");
         }
 

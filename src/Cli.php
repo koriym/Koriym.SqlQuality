@@ -63,7 +63,8 @@ use const SIGTERM;
  * The sql-quality command line. stdout carries the JSON report and nothing else; diagnostics go to stderr.
  *
  * Exit codes: 0 the check passed, 1 the check failed (an issue reached --fail-on, a rewrite is not
- * equivalent, an index is not effective), 2 the command could not run.
+ * equivalent, an index is not effective), 2 the command could not run (analyze: no file to analyze, or
+ * none analyzed).
  *
  * @psalm-import-type AnalysisResult from Types
  * @psalm-import-type AnalysisRun from Types
@@ -73,6 +74,7 @@ use const SIGTERM;
 final class Cli
 {
     public const VERSION = '0.5.0';
+    private const COULD_NOT_RUN = 2;
     private const DEFAULT_DSN = 'mysql:host=127.0.0.1;dbname=test';
     private const CONNECTION_OPTIONS = ['dsn', 'user', 'password'];
 
@@ -96,7 +98,7 @@ Usage:
   sql-quality --help | --version
 
 Commands:
-  analyze    Analyze every *.sql file of a directory
+  analyze    Analyze every *.sql file of a directory, and every file --params names
   explain    Analyze one statement; --sql-file=- reads it from stdin
   compare    Check that a rewritten SELECT returns the same rows, and compare cost and issues
   try-index  Measure a statement with a candidate index added INVISIBLE (MySQL 8.0.18+), then drop it
@@ -118,7 +120,8 @@ Options:
 Exit codes:
   0  The check passed
   1  An issue reached --fail-on, a rewrite is not equivalent, or an index is not effective
-  2  The command could not run: usage, connection, parameters, or a statement MySQL rejects
+  2  The command could not run: usage, connection, parameters, a statement MySQL rejects, or analyze
+     had no file to analyze or analyzed none (every file skipped)
 
 USAGE;
 
@@ -220,6 +223,9 @@ USAGE;
         $baseline = $baselineFile === null ? null : Baseline::fromFile($baselineFile);
         $threshold = $this->threshold($options);
         $analyzer = new SqlFileAnalyzer($this->connect($options), new ExplainAnalyzer(), $sqlDir);
+        if ($sqlParams === [] && $analyzer->sqlFiles() === []) {
+            throw new UsageError("No *.sql file was found in {$sqlDir}");
+        }
 
         $run = $analyzer->analyzeDirectory($sqlParams);
         $diff = $baseline?->diff($run);
@@ -228,7 +234,12 @@ USAGE;
             $failed = $diff === null ? $threshold->isMetBy($run) : $threshold->isMetBySeverities(array_column($diff['new'], 'severity'));
         }
 
-        return $this->writeReport((new JsonReportGenerator())->generate($run, $diff), $failed ? 1 : 0);
+        $exitCode = $this->writeReport((new JsonReportGenerator())->generate($run, $diff), $failed ? 1 : 0);
+        if ($run['results'] === [] && $exitCode !== self::COULD_NOT_RUN) {
+            return $this->fail('No statement was analyzed: ' . count($run['skipped']) . ' file(s) skipped, see "skipped" in the report.');
+        }
+
+        return $exitCode;
     }
 
     /** @param array<string, string|false> $options */
@@ -652,6 +663,6 @@ USAGE;
     {
         fwrite($this->stderr, 'Error: ' . $message . PHP_EOL);
 
-        return 2;
+        return self::COULD_NOT_RUN;
     }
 }

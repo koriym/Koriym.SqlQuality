@@ -37,7 +37,8 @@ final class SqlFileAnalyzerTest extends MySqlTestCase
                 continue;
             }
 
-            unlink($this->outputDir . '/' . $entry);
+            $path = $this->outputDir . '/' . $entry;
+            is_dir($path) ? rmdir($path) : unlink($path);
         }
 
         rmdir($this->outputDir);
@@ -318,6 +319,17 @@ final class SqlFileAnalyzerTest extends MySqlTestCase
         $this->assertStringStartsWith('RuntimeException: SQL file not found', $run['skipped']['missing.sql']);
     }
 
+    public function testAnalyzeDirectoryReportsAParamsKeyThatNamesADirectoryAsNotFound(): void
+    {
+        $this->writeSqlFile('a.sql', 'SELECT 1');
+        mkdir($this->outputDir . '/sub.sql');
+
+        $run = (new SqlFileAnalyzer($this->connect(), new ExplainAnalyzer(), $this->outputDir))->analyzeDirectory(['sub.sql' => []]);
+
+        $this->assertSame(['a.sql'], array_keys($run['results']));
+        $this->assertStringStartsWith('RuntimeException: SQL file not found', $run['skipped']['sub.sql']);
+    }
+
     public function testAnalyzeSqlTakesTheStatementText(): void
     {
         $result = $this->createAnalyzer()->analyzeSql('SELECT * FROM posts WHERE view_count > :min_views', ['min_views' => 1000]);
@@ -365,6 +377,30 @@ final class SqlFileAnalyzerTest extends MySqlTestCase
             $this->assertNotSame([], $context->indexColumns('p'));
             $this->assertSame(array_column($local['issues'], 'id'), array_column($qualified['issues'], 'id'));
             $this->assertContains('FunctionInvalidatesIndex@p.created_at', array_column($qualified['issues'], 'id'));
+        } finally {
+            $pdo->exec("DROP DATABASE {$schema}");
+        }
+    }
+
+    public function testATableNamedWithADollarSignGetsItsSchemaAndASuggestionNamingIt(): void
+    {
+        $pdo = $this->connect();
+        $schema = $this->createScratchDatabase($pdo, 'sqlquality_dollar');
+        $table = $schema . '.posts$2024';
+
+        try {
+            $pdo->exec("CREATE TABLE {$table} LIKE posts");
+            $pdo->exec("INSERT INTO {$table} SELECT * FROM posts");
+            $pdo->query("ANALYZE TABLE {$table}")->fetchAll();
+
+            ['result' => $result, 'context' => $context] = (new SqlFileAnalyzer($pdo))->explainSql("SELECT * FROM {$table} p WHERE p.title = 'abc'", []);
+
+            $this->assertSame([$table], array_keys($context->schema));
+            $this->assertNotSame([], $context->indexColumns('p'));
+            $this->assertSame(
+                ["CREATE INDEX idx_posts\$2024_title ON {$table} (title)"],
+                array_column(array_column($result['issues'], 'suggestion'), 'ddl'),
+            );
         } finally {
             $pdo->exec("DROP DATABASE {$schema}");
         }

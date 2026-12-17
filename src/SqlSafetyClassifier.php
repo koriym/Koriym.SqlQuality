@@ -66,7 +66,7 @@ final class SqlSafetyClassifier
     private static function classifyUnder(string $sql, QuoteRules $rules): array
     {
         if (self::containsStackedStatement($sql, $rules)) {
-            return ['kind' => 'unsafe', 'is_explainable' => false, 'is_read_only_select' => false, 'reason' => 'stacked SQL statements are not allowed in WD mode'];
+            return ['kind' => 'unsafe', 'is_explainable' => false, 'is_read_only_select' => false, 'reason' => 'stacked SQL statements are not allowed'];
         }
 
         $normalized = self::normalizeUnder($sql, $rules);
@@ -101,14 +101,14 @@ final class SqlSafetyClassifier
         }
 
         if (preg_match('/^(create|alter|drop|truncate|rename)\b/i', $normalized)) {
-            return ['kind' => 'ddl', 'is_explainable' => false, 'is_read_only_select' => false, 'reason' => 'DDL statement is not explainable in WD mode'];
+            return ['kind' => 'ddl', 'is_explainable' => false, 'is_read_only_select' => false, 'reason' => 'DDL statement is not explainable'];
         }
 
         if (preg_match('/^(call|set|lock|unlock|analyze|optimize|repair)\b/i', $normalized)) {
-            return ['kind' => 'unsafe', 'is_explainable' => false, 'is_read_only_select' => false, 'reason' => 'unsafe statement is not explainable in WD mode'];
+            return ['kind' => 'unsafe', 'is_explainable' => false, 'is_read_only_select' => false, 'reason' => 'unsafe statement is not explainable'];
         }
 
-        return ['kind' => 'other', 'is_explainable' => false, 'is_read_only_select' => false, 'reason' => 'statement is not explainable in WD mode'];
+        return ['kind' => 'other', 'is_explainable' => false, 'is_read_only_select' => false, 'reason' => 'statement is not explainable'];
     }
 
     public function isExplainable(string $sql): bool
