@@ -152,6 +152,48 @@ final class QueryContextTest extends TestCase
         $this->assertSame($aliases, $context->aliases());
     }
 
+    /** @return iterable<string, array{string, array<string, string>}> */
+    public static function lockingAndStraightJoinProvider(): iterable
+    {
+        yield 'FOR UPDATE OF' => ["SELECT * FROM posts p WHERE p.content = 'x' FOR UPDATE OF p", ['p' => 'posts']];
+        yield 'FOR UPDATE OF a list SKIP LOCKED' => ['SELECT * FROM posts p JOIN users u ON u.id = p.user_id FOR UPDATE OF p, u SKIP LOCKED', ['p' => 'posts', 'u' => 'users']];
+        yield 'FOR UPDATE NOWAIT' => ['SELECT * FROM posts p FOR UPDATE NOWAIT', ['p' => 'posts']];
+        yield 'FOR SHARE OF' => ['SELECT * FROM posts p FOR SHARE OF p', ['p' => 'posts']];
+        yield 'lower case' => ['select * from posts p for update of p skip locked', ['p' => 'posts']];
+        yield 'FOR and UPDATE across lines, tabs and spaces' => ["SELECT * FROM posts p FOR\n\t  UPDATE\n  OF p", ['p' => 'posts']];
+        yield 'FOR UPDATE in a subquery before an outer join' => ['SELECT * FROM (SELECT * FROM posts WHERE id = 1 FOR UPDATE) t JOIN users u ON u.id = t.user_id', ['posts' => 'posts', 'u' => 'users']];
+        yield 'ON DUPLICATE KEY UPDATE' => ['INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE a = a + 1', []];
+        yield 'INSERT SELECT ON DUPLICATE KEY UPDATE' => ['INSERT INTO t SELECT * FROM s ON DUPLICATE KEY UPDATE a = s.a', ['s' => 's']];
+        yield 'names ending in for or key' => ['SELECT * FROM for_x f JOIN key_x k ON k.id = f.id JOIN waitfor w ON w.id = f.id', ['f' => 'for_x', 'k' => 'key_x', 'w' => 'waitfor']];
+        yield 'an alias named key before a join' => ['SELECT * FROM posts key JOIN users u ON u.id = key.user_id', ['key' => 'posts', 'u' => 'users']];
+        yield 'plain UPDATE' => ['UPDATE posts p SET p.view_count = 0', ['p' => 'posts']];
+        yield 'multi-table UPDATE' => ['UPDATE posts p, users u SET p.view_count = 0 WHERE u.id = p.user_id', ['p' => 'posts', 'u' => 'users']];
+        yield 'STRAIGHT_JOIN after a table' => ['SELECT * FROM users u STRAIGHT_JOIN posts p ON p.user_id = u.id', ['u' => 'users', 'p' => 'posts']];
+        yield 'STRAIGHT_JOIN on separate lines' => ["SELECT * FROM users u\nSTRAIGHT_JOIN\nposts p ON p.user_id = u.id", ['u' => 'users', 'p' => 'posts']];
+        yield 'STRAIGHT_JOIN in lower case' => ['select * from users u straight_join posts p on p.user_id = u.id', ['u' => 'users', 'p' => 'posts']];
+        yield 'STRAIGHT_JOIN inside a parenthesised join' => ['SELECT * FROM (users u STRAIGHT_JOIN posts p ON p.user_id = u.id)', ['p' => 'posts']];
+        yield 'a table named straight_join_log' => ['SELECT * FROM straight_join_log l JOIN users u ON u.id = l.id', ['l' => 'straight_join_log', 'u' => 'users']];
+        yield 'STRAIGHT_JOIN as a SELECT modifier' => ['SELECT STRAIGHT_JOIN p.id FROM posts p WHERE p.id = 1', ['p' => 'posts']];
+        yield 'STRAIGHT_JOIN before DISTINCT' => ['SELECT STRAIGHT_JOIN DISTINCT p.id FROM posts p', ['p' => 'posts']];
+        yield 'STRAIGHT_JOIN after DISTINCT' => ['SELECT DISTINCT STRAIGHT_JOIN SQL_NO_CACHE p.id FROM posts p', ['p' => 'posts']];
+        yield 'STRAIGHT_JOIN after every other modifier' => ['SELECT ALL HIGH_PRIORITY STRAIGHT_JOIN SQL_SMALL_RESULT SQL_BIG_RESULT SQL_BUFFER_RESULT SQL_NO_CACHE SQL_CALC_FOUND_ROWS p.id FROM posts p', ['p' => 'posts']];
+        yield 'STRAIGHT_JOIN modifier in a subquery' => ['SELECT * FROM users u WHERE u.id IN (SELECT STRAIGHT_JOIN a.user_id FROM posts a)', ['u' => 'users', 'a' => 'posts']];
+        yield 'STRAIGHT_JOIN modifier and a STRAIGHT_JOIN' => ['SELECT STRAIGHT_JOIN u.id FROM users u STRAIGHT_JOIN posts p ON p.user_id = u.id', ['u' => 'users', 'p' => 'posts']];
+        yield 'STRAIGHT_JOIN modifier with no table after the select list' => ['SELECT STRAIGHT_JOIN 1', []];
+    }
+
+    /**
+     * @param array<string, string> $aliases
+     *
+     * @dataProvider lockingAndStraightJoinProvider
+     */
+    public function testAliasesReadLockingClausesAndStraightJoin(string $sql, array $aliases): void
+    {
+        $context = new QueryContext($sql, ['query_block' => [], 'analyze_result' => []], null, [], []);
+
+        $this->assertSame($aliases, $context->aliases());
+    }
+
     public function testSchemaForResolvesAliasOrTableName(): void
     {
         $context = Fixture::load('4_no_index_on_join.sql');

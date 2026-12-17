@@ -7,12 +7,11 @@ namespace Koriym\SqlQuality;
 use function array_values;
 use function explode;
 use function preg_match;
-use function preg_match_all;
+use function strlen;
 use function substr;
 use function trim;
 
 use const PREG_OFFSET_CAPTURE;
-use const PREG_SET_ORDER;
 
 /**
  * The tables a statement names after FROM, JOIN and UPDATE, with an optional schema qualifier
@@ -32,7 +31,15 @@ final class TableReferences
 
     /** A modifier word directly followed by a name character or a period is a name: "ignored_users", "ignore.posts" */
     private const UPDATE_MODIFIER = '(?:LOW_PRIORITY|IGNORE)(?![\w$.])';
-    private const LIST = '/(?<![\w$])(?:FROM|JOIN|UPDATE(?:\s+' . self::UPDATE_MODIFIER . ')*)\s+(?!' . self::UPDATE_MODIFIER . ')(' . self::REFERENCE . '(?:\s*,\s*' . self::REFERENCE . ')*)/i';
+    private const LIST = '/(?<![\w$])(?:FROM|JOIN|STRAIGHT_JOIN|UPDATE(?:\s+' . self::UPDATE_MODIFIER . ')*)\s+(?!' . self::UPDATE_MODIFIER . ')(' . self::REFERENCE . '(?:\s*,\s*' . self::REFERENCE . ')*)/i';
+
+    /** What may stand between SELECT and the select list, in any order */
+    private const SELECT_MODIFIERS = 'ALL|DISTINCT|DISTINCTROW|HIGH_PRIORITY|STRAIGHT_JOIN|SQL_SMALL_RESULT|SQL_BIG_RESULT|SQL_BUFFER_RESULT|SQL_NO_CACHE|SQL_CALC_FOUND_ROWS';
+    private const AFTER_SELECT_MODIFIERS = '/(?<![\w$])SELECT(?:\s+(?:' . self::SELECT_MODIFIERS . ')(?![\w$]))*\s+$/i';
+
+    /** FOR UPDATE [OF ...] and ON DUPLICATE KEY UPDATE */
+    private const BEFORE_CLAUSE_UPDATE = '/(?<![\w$])(?:FOR|KEY)\s+$/i';
+
     private const ITEM = '/^(?:`?(' . self::NAME . ')`?\s*\.\s*)?`?(' . self::NAME . ')`?(?:\s+(?:AS\s+)?`?(' . self::NAME . ')`?)?$/i';
 
     /**
@@ -89,11 +96,19 @@ final class TableReferences
     {
         // string literals blanked to the same length: a "(" or "FROM" inside one is not syntax
         $sql = SqlSafetyClassifier::blankStringLiterals($sqlWithoutComments, $rules);
-        preg_match_all(self::LIST, $sql, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
 
         $references = [];
-        foreach ($matches as $match) {
-            if (self::isFunctionArgument($sql, $match[0][1])) {
+        $offset = 0;
+        while (preg_match(self::LIST, $sql, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            $start = $match[0][1];
+            $offset = $start + strlen($match[0][0]);
+            if (self::isFunctionArgument($sql, $start) || self::isClauseUpdate($sql, $start, $match[0][0])) {
+                continue;
+            }
+
+            if (self::isSelectModifier($sql, $start, $match[0][0])) {
+                $offset = $start + 1;
+
                 continue;
             }
 
@@ -110,6 +125,28 @@ final class TableReferences
         }
 
         return $references;
+    }
+
+    /**
+     * Whether the UPDATE at $offset ends a clause and names no table
+     *
+     * @psalm-pure
+     */
+    private static function isClauseUpdate(string $sql, int $offset, string $matched): bool
+    {
+        return preg_match('/^UPDATE/i', $matched) === 1
+            && preg_match(self::BEFORE_CLAUSE_UPDATE, substr($sql, 0, $offset)) === 1;
+    }
+
+    /**
+     * Whether the STRAIGHT_JOIN at $offset is a modifier of SELECT, not a join
+     *
+     * @psalm-pure
+     */
+    private static function isSelectModifier(string $sql, int $offset, string $matched): bool
+    {
+        return preg_match('/^STRAIGHT_JOIN/i', $matched) === 1
+            && preg_match(self::AFTER_SELECT_MODIFIERS, substr($sql, 0, $offset)) === 1;
     }
 
     /**
